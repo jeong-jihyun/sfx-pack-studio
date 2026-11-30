@@ -33,10 +33,12 @@ export default function FilesPage() {
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [samples, setSamples] = useState([]);
   const input = useRef(null);
   const audio = useRef(null);
 
   useEffect(() => {
+    fetch("/samples/index.json").then((r) => r.json()).then(setSamples).catch(() => setSamples([]));
     getDraft().then((d) => setFiles(d?.files || [])).catch((e) => { setFiles([]); setNotes([e.message]); });
     return () => audio.current?.pause();
   }, []);
@@ -63,6 +65,22 @@ export default function FilesPage() {
     } catch (e) { msgs.push(e.message); }
     setNotes(msgs);
     setBusy(false);
+  }
+
+  // 코드로 직접 합성한 주제별 샘플(web/public/samples)을 담는다
+  async function addSamples(tp) {
+    setBusy(true);
+    try {
+      const list = await Promise.all(tp.sounds.map(async (s) => {
+        const r = await fetch(`/samples/${tp.id}/${s.file}`);
+        if (!r.ok) throw new Error("샘플을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.");
+        return new File([await r.blob()], s.file, { type: "audio/wav" });
+      }));
+      const d = await getDraft();
+      if (!d?.prefix) await updateDraft({ name: `${tp.title} 샘플 팩`, theme: tp.theme, prefix: tp.prefix });
+      setBusy(false);
+      await add(list);
+    } catch (e) { setNotes([e.message]); setBusy(false); }
   }
 
   async function saveTrim(id, trim) {
@@ -139,6 +157,21 @@ export default function FilesPage() {
         </button>
         {notes.map((n, i) => <p key={i} className="notice warn"><IconAlert /> {n}</p>)}
       </section>
+
+      {samples.length > 0 && (
+        <section className="card stack-sm">
+          <h2 className="h2">샘플 팩으로 시작</h2>
+          <p className="caption" style={{ margin: 0 }}>녹음한 소리가 없어도 바로 시험해 볼 수 있어요. 코드로 직접 만든 소리라 판매해도 저작권 걱정이 없어요.</p>
+          <div className="chips">
+            {samples.map((tp) => (
+              <button key={tp.id} className="chip-btn" disabled={busy || files.length >= cfg.max_files_per_pack} onClick={() => addSamples(tp)}
+                aria-label={`${tp.title} 샘플 ${tp.sounds.length}개 담기`}>
+                {tp.title} {tp.sounds.length}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {editing && <TrimEditor file={editing} onClose={() => setEditing(null)} onSave={(t) => saveTrim(editing.id, t)} />}
 

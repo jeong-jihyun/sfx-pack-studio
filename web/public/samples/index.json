@@ -1,0 +1,226 @@
+[
+ {
+  "id": "game-ui",
+  "title": "게임 UI·코인·아이템",
+  "theme": "Game UI",
+  "prefix": "game-ui",
+  "sounds": [
+   {
+    "file": "button_click.wav",
+    "label": "버튼 클릭",
+    "seconds": 0.08,
+    "issues": []
+   },
+   {
+    "file": "coin_pickup.wav",
+    "label": "코인 획득",
+    "seconds": 0.5,
+    "issues": []
+   },
+   {
+    "file": "level_up.wav",
+    "label": "레벨 업",
+    "seconds": 0.6,
+    "issues": []
+   },
+   {
+    "file": "game_over.wav",
+    "label": "게임 오버",
+    "seconds": 0.9,
+    "issues": []
+   },
+   {
+    "file": "item_get.wav",
+    "label": "아이템 획득",
+    "seconds": 0.3,
+    "issues": []
+   },
+   {
+    "file": "jump.wav",
+    "label": "점프",
+    "seconds": 0.22,
+    "issues": []
+   },
+   {
+    "file": "menu_select.wav",
+    "label": "메뉴 선택",
+    "seconds": 0.18,
+    "issues": []
+   },
+   {
+    "file": "error_buzz.wav",
+    "label": "오류 버저",
+    "seconds": 0.4,
+    "issues": []
+   }
+  ]
+ },
+ {
+  "id": "youtube",
+  "title": "유튜브 전환·강조",
+  "theme": "YouTube Transitions",
+  "prefix": "yt",
+  "sounds": [
+   {
+    "file": "whoosh.wav",
+    "label": "휙 전환",
+    "seconds": 0.7,
+    "issues": []
+   },
+   {
+    "file": "ding.wav",
+    "label": "띵 알림",
+    "seconds": 1.4,
+    "issues": []
+   },
+   {
+    "file": "pop.wav",
+    "label": "뿅 등장",
+    "seconds": 0.12,
+    "issues": []
+   },
+   {
+    "file": "impact_hit.wav",
+    "label": "강조 타격",
+    "seconds": 1.2,
+    "issues": []
+   },
+   {
+    "file": "riser.wav",
+    "label": "긴장 상승",
+    "seconds": 2.0,
+    "issues": []
+   },
+   {
+    "file": "swoosh_out.wav",
+    "label": "슉 퇴장",
+    "seconds": 0.5,
+    "issues": []
+   },
+   {
+    "file": "bubble_pop.wav",
+    "label": "방울 톡",
+    "seconds": 0.15,
+    "issues": []
+   },
+   {
+    "file": "camera_shutter.wav",
+    "label": "카메라 찰칵",
+    "seconds": 0.25,
+    "issues": []
+   }
+  ]
+ },
+ {
+  "id": "sf",
+  "title": "SF·레이저·전자음",
+  "theme": "Sci-Fi Electronic",
+  "prefix": "sf",
+  "sounds": [
+   {
+    "file": "laser_shot.wav",
+    "label": "레이저",
+    "seconds": 0.3,
+    "issues": []
+   },
+   {
+    "file": "alarm.wav",
+    "label": "경고음",
+    "seconds": 1.6,
+    "issues": []
+   },
+   {
+    "file": "robot_voice.wav",
+    "label": "로봇",
+    "seconds": 0.9,
+    "issues": []
+   },
+   {
+    "file": "power_on.wav",
+    "label": "전원 켜짐",
+    "seconds": 1.2,
+    "issues": []
+   },
+   {
+    "file": "power_down.wav",
+    "label": "전원 꺼짐",
+    "seconds": 1.2,
+    "issues": []
+   },
+   {
+    "file": "computer_beeps.wav",
+    "label": "컴퓨터 삑삑",
+    "seconds": 1.0,
+    "issues": []
+   },
+   {
+    "file": "teleport.wav",
+    "label": "순간 이동",
+    "seconds": 1.0,
+    "issues": []
+   },
+   {
+    "file": "scanner.wav",
+    "label": "스캐너",
+    "seconds": 1.2,
+    "issues": []
+   }
+  ]
+ },
+ {
+  "id": "action",
+  "title": "액션·충격",
+  "theme": "Action Impacts",
+  "prefix": "action",
+  "sounds": [
+   {
+    "file": "punch.wav",
+    "label": "펀치",
+    "seconds": 0.3,
+    "issues": []
+   },
+   {
+    "file": "explosion.wav",
+    "label": "폭발",
+    "seconds": 2.2,
+    "issues": []
+   },
+   {
+    "file": "body_fall.wav",
+    "label": "쿵 쓰러짐",
+    "seconds": 0.6,
+    "issues": []
+   },
+   {
+    "file": "sword_swing.wav",
+    "label": "칼 휘두름",
+    "seconds": 0.4,
+    "issues": []
+   },
+   {
+    "file": "glass_shatter.wav",
+    "label": "유리 깨짐",
+    "seconds": 1.2,
+    "issues": []
+   },
+   {
+    "file": "metal_clang.wav",
+    "label": "쇠 부딪힘",
+    "seconds": 1.5,
+    "issues": []
+   },
+   {
+    "file": "heavy_thud.wav",
+    "label": "묵직한 쿵",
+    "seconds": 0.8,
+    "issues": []
+   },
+   {
+    "file": "crash_debris.wav",
+    "label": "와르르 잔해",
+    "seconds": 1.5,
+    "issues": []
+   }
+  ]
+ }
+]

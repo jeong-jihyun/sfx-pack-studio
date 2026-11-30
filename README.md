@@ -66,3 +66,18 @@ cd web && npm install && npm run dev
 cd server && pip install -r requirements.txt && uvicorn app.main:app --reload
 cd server && python -m pytest -q
 ```
+
+## 주제별 샘플 효과음 (직접 합성)
+남의 소리를 쓰지 않고 ffmpeg 식으로 직접 만든 효과음 32개(4주제 × 8개). 레시피는 `server/sfx_builder/synth_recipes.json`.
+
+| 주제 | 소리 |
+|---|---|
+| 게임 UI·코인·아이템 | 버튼 클릭, 코인, 레벨 업, 게임 오버, 아이템, 점프, 메뉴 선택, 오류 버저 |
+| 유튜브 전환·강조 | 휙, 띵, 뿅, 강조 타격, 긴장 상승, 슉, 방울 톡, 카메라 찰칵 |
+| SF·레이저·전자음 | 레이저, 경고음, 로봇, 전원 켜짐/꺼짐, 컴퓨터 삑삑, 순간 이동, 스캐너 |
+| 액션·충격 | 펀치, 폭발, 쓰러짐, 칼 휘두름, 유리 깨짐, 쇠 부딪힘, 묵직한 쿵, 잔해 |
+
+- 앱: 파일 화면의 **샘플 팩으로 시작**에서 주제를 누르면 8개가 담깁니다 (`web/public/samples`).
+- 판매용: `sample-packs/` 의 ZIP(wav·list.csv·description.txt)과 미리듣기 MP3(ZIP 밖).
+- 다시 만들기: `cd server && python -m sfx_builder.synth ../web/public/samples --packs ../sample-packs`
+- 주의: 미리듣기 MP3에는 워터마크가 없습니다. AudioJungle에 올릴 때는 앱 빌드에서 워터마크를 넣어 만드세요. 마켓 업로드는 사람이 직접 합니다.

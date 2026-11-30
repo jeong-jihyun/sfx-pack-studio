@@ -61,3 +61,29 @@ def test_cli_full(tmp_path):
     tone(src / "b.wav")
     assert cli.main([str(src), str(tmp_path / "o"), "--theme", "Doors"]) == 0
     assert (tmp_path / "o" / "demo.mp3").exists() and (tmp_path / "o" / "description.txt").exists()
+
+
+def test_synth_samples_and_sale_pack(tmp_path):
+    """직접 합성한 샘플: 규격(44.1k·16비트·스테레오), 품질 경고 없음, 판매 ZIP에 미리듣기 없음"""
+    import zipfile
+    from sfx_builder import synth
+    rc = synth.load_recipes()
+    rc = {**rc, "topics": [{**rc["topics"][0], "sounds": rc["topics"][0]["sounds"][:2]}]}
+    idx = synth.synth_all(tmp_path / "s", recipes=rc)
+    assert [len(t["sounds"]) for t in idx] == [2]
+    for s in idx[0]["sounds"]:
+        assert s["issues"] == [] and s["seconds"] > 0.05
+        info = core.wav_info(tmp_path / "s" / idx[0]["id"] / s["file"])
+        assert (info["rate"], info["channels"], info["bits"]) == (44100, 2, 16)
+    made = synth.make_sale_packs(tmp_path / "s", tmp_path / "p")
+    names = zipfile.ZipFile(tmp_path / "p" / made[0][0]).namelist()
+    assert "list.csv" in names and "description.txt" in names and len([n for n in names if n.startswith("wav/")]) == 2
+    assert not any(n.endswith(".mp3") for n in names) and (tmp_path / "p" / made[0][1]).stat().st_size > 1000
+
+
+def test_all_recipes_render(tmp_path):
+    """레시피 32개가 모두 만들어지고 경고가 없는지"""
+    from sfx_builder import synth
+    idx = synth.synth_all(tmp_path)
+    assert sum(len(t["sounds"]) for t in idx) == 32
+    assert [s["file"] for t in idx for s in t["sounds"] if s["issues"]] == []
