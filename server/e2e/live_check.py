@@ -127,6 +127,23 @@ try:
     check("앞만 제거 시 뒤 무음 유지", r["lead_silence"] < 0.05 and r["tail_silence"] > 0.3, (r["lead_silence"], r["tail_silence"]))
     req("DELETE", f"/api/v1/packs/{pid}", headers=h)
 
+    # 5) 구간 편집 + 잡음 줄이기(강하게)
+    s, p = req("POST", "/api/v1/packs", {"name": "Cut", "theme": "T", "prefix": "cut", "normalize": False,
+                                          "removeLeadingSilence": False, "removeTrailingSilence": False, "denoise": "strong"})
+    h = {"X-Pack-Token": p["token"]}
+    body, ct = multipart([("hiss.wav", audio("wav", secs=1.0, lead=1.0, tail=1.0))])
+    req("POST", f"/api/v1/packs/{p['id']}/files", body, h, ctype=ct)
+    s, b = req("POST", f"/api/v1/packs/{p['id']}/build", {"cuts": {"hiss.wav": {"start": 0.5, "end": 2.5}}}, h)
+    for _ in range(240):
+        s, j = req("GET", f"/api/v1/jobs/{b['jobId']}", headers=h)
+        if j["status"] in ("DONE", "FAILED"):
+            break
+        time.sleep(1)
+    secs = [f for f in j.get("files", []) if f.get("file")]
+    check("구간 편집 + 잡음 줄이기 빌드", j["status"] == "DONE" and bool(secs) and 1.95 < secs[0]["seconds"] < 2.05,
+          secs[0]["seconds"] if secs else j.get("errors"))
+    req("DELETE", f"/api/v1/packs/{p['id']}", headers=h)
+
 except Exception as e:  # 중간에 멈춰도 결과표는 남긴다
     check("점검 중 오류", False, repr(e))
 finally:
