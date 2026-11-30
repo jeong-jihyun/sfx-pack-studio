@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { IconHome, IconFiles, IconSliders, IconBuild, IconStore, IconGear, IconBack, IconSparkle } from "./Icons";
+import { IconHome, IconFiles, IconSliders, IconBuild, IconStore, IconGear, IconBack } from "./Icons";
 
 const TABS = [
   { href: "/home", label: "홈", Icon: IconHome },
@@ -35,10 +35,6 @@ export default function AppShell({ children }) {
 
       <main className="content">
         <div className="container">
-          <div className="stage-banner" role="note">
-            <IconSparkle />
-            <span>개발 4단계 미리보기 · 팩 설정은 5단계에서 열려요 (엔진 시험은 ⚙ 도움말)</span>
-          </div>
           {children}
         </div>
       </main>

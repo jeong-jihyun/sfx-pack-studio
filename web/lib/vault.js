@@ -23,6 +23,15 @@ export async function getPack(id) {
   return tx("readonly", (s) => s.get(id));
 }
 
+// 판매 자료(설명·태그)를 고치면 보관함 기록에 다시 저장
+export async function updatePackMeta(id, patch) {
+  const rec = await getPack(id);
+  if (!rec) return null;
+  rec.meta = { ...rec.meta, ...patch };
+  await tx("readwrite", (s) => s.put(rec));
+  return rec;
+}
+
 export async function deletePack(id) {
   return tx("readwrite", (s) => s.delete(id));
 }
