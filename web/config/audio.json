@@ -1,0 +1,4 @@
+{
+  "_notice": "팩 설정 화면의 페이드 길이 선택지(밀리초). 서버 최대값은 settings.json fade_max_ms.",
+  "fade_choices_ms": [0, 10, 50, 100, 300]
+}

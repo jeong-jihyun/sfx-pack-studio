@@ -28,27 +28,53 @@ def safe_name(stem, prefix, idx):
     return f"{prefix}_{idx:02d}_{s}.wav"
 
 
-def process_file(src, dst, st, trim=True, normalize=True):
-    """무음 자르기(앞뒤) + 음량 맞춤 + 16비트 WAV 변환. trim/normalize 로 켜고 끈다.
+def process_file(src, dst, st, trim_start=True, trim_end=True, normalize=True,
+                 fade_in_ms=0, fade_out_ms=0, trim=None):
+    """앞 무음·뒤 무음 자르기(각각 따로) → 페이드 인·아웃 → 음량 맞춤 → 16비트 WAV.
 
+    1차: 무음 자르기만 해서 임시 WAV를 만든다 (페이드 길이를 정확히 재려고).
+    2차: 페이드·음량 맞춤을 적용해 최종 WAV를 만든다.
     소리 전체가 무음 기준보다 작아 다 잘려 버리면, 자르지 않고 다시 만든다.
-    돌려주는 값: {"trim_skipped": True/False}
+    돌려주는 값: {"trim_skipped": bool}
     """
-    _run_ffmpeg(src, dst, st, trim, normalize)
-    if trim and wav_info(dst)["seconds"] < 0.01:
-        _run_ffmpeg(src, dst, st, False, normalize)
-        return {"trim_skipped": True}
-    return {"trim_skipped": False}
+    if trim is not None:  # 예전 호출 방식(trim=True/False) 호환
+        trim_start = trim_end = trim
+    tmp = Path(dst).with_suffix(".trim.wav")
+    try:
+        _ffmpeg(src, tmp, _trim_filter(st, trim_start, trim_end), st)
+        skipped = False
+        if (trim_start or trim_end) and wav_info(tmp)["seconds"] < 0.01:
+            _ffmpeg(src, tmp, [], st)
+            skipped = True
+        dur = wav_info(tmp)["seconds"]
+        parts = []
+        fi = min(max(fade_in_ms, 0), st["fade_max_ms"]) / 1000
+        fo = min(max(fade_out_ms, 0), st["fade_max_ms"]) / 1000
+        if fi > 0:
+            parts.append(f"afade=t=in:st=0:d={min(fi, dur / 2):.3f}")
+        if fo > 0:
+            d = min(fo, dur / 2)
+            parts.append(f"afade=t=out:st={max(dur - d, 0):.3f}:d={d:.3f}")
+        if normalize:
+            parts.append(f"loudnorm=I={st['target_lufs']}:TP=-1.5:LRA=11")
+        _ffmpeg(tmp, dst, parts, st)
+        return {"trim_skipped": skipped}
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
-def _run_ffmpeg(src, dst, st, trim, normalize):
+def _trim_filter(st, start, end):
     thr = st["silence_threshold_db"]
+    rm = f"silenceremove=start_periods=1:start_threshold={thr}dB"
     parts = []
-    if trim:
-        parts.append(f"silenceremove=start_periods=1:start_threshold={thr}dB,areverse,"
-                     f"silenceremove=start_periods=1:start_threshold={thr}dB,areverse")
-    if normalize:
-        parts.append(f"loudnorm=I={st['target_lufs']}:TP=-1.5:LRA=11")
+    if start:
+        parts.append(rm)
+    if end:
+        parts += ["areverse", rm, "areverse"]
+    return parts
+
+
+def _ffmpeg(src, dst, parts, st):
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src)]
     if parts:
         cmd += ["-af", ",".join(parts)]
@@ -58,17 +84,28 @@ def _run_ffmpeg(src, dst, st, trim, normalize):
         raise RuntimeError(f"변환 실패 {Path(src).name}: {r.stderr.strip()[:200]}")
 
 
-def wav_info(path):
+def wav_info(path, st=None):
+    """길이·샘플레이트·채널·비트·최대 음량, 그리고 무음 비율·앞뒤 무음 길이."""
+    import math
     with wave.open(str(path), "rb") as w:
         n, rate, ch, width = w.getnframes(), w.getframerate(), w.getnchannels(), w.getsampwidth()
         raw = w.readframes(n)
-    peak = 0
+    peak, silent, lead, tail = 0, 0, 0, 0
     if width == 2 and n:
         vals = struct.unpack("<" + "h" * (len(raw) // 2), raw)
         peak = max(abs(v) for v in vals)
-    import math
+        if st:
+            thr = 32768 * 10 ** (st["silence_threshold_db"] / 20)
+            frames = [max(abs(v) for v in vals[i:i + ch]) for i in range(0, len(vals), ch)] if ch > 1 else [abs(v) for v in vals]
+            loud = [a >= thr for a in frames]
+            silent = loud.count(False)
+            lead = next((i for i, x in enumerate(loud) if x), len(loud))
+            tail = next((i for i, x in enumerate(reversed(loud)) if x), len(loud))
     peak_db = 20 * math.log10(peak / 32768) if peak else -120.0
-    return {"seconds": round(n / rate, 3) if rate else 0, "rate": rate, "channels": ch, "bits": width * 8, "peak_db": round(peak_db, 2)}
+    info = {"seconds": round(n / rate, 3) if rate else 0, "rate": rate, "channels": ch, "bits": width * 8, "peak_db": round(peak_db, 2)}
+    if st and n:
+        info.update({"silence_ratio": round(silent / n, 3), "lead_silence": round(lead / rate, 3), "tail_silence": round(tail / rate, 3)})
+    return info
 
 
 def quality_issues(info, st):
@@ -79,6 +116,13 @@ def quality_issues(info, st):
         out.append("소리가 너무 작음")
     if info["peak_db"] >= st["clip_peak_db"]:
         out.append("클리핑 위험")
+    if info.get("silence_ratio", 0) > st.get("max_silence_ratio", 1):
+        out.append(f"무음이 너무 많음({round(info['silence_ratio'] * 100)}%)")
+    edge = st.get("max_edge_silence_sec", 99)
+    if info.get("lead_silence", 0) > edge:
+        out.append(f"앞 무음 {info['lead_silence']}초")
+    if info.get("tail_silence", 0) > edge:
+        out.append(f"뒤 무음 {info['tail_silence']}초")
     return out
 
 

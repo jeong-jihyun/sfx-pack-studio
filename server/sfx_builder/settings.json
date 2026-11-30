@@ -10,5 +10,12 @@
   "max_files_per_pack": 30,
   "max_file_mb": 20,
   "max_total_mb": 150,
-  "abandon_minutes": 60
+  "abandon_minutes": 60,
+  "_audio_notice": "페이드·무음 검사 기준(예시 값).",
+  "max_silence_ratio": 0.5,
+  "max_edge_silence_sec": 0.5,
+  "fade_max_ms": 1000,
+  "_ops_notice": "운영 값: 정리 주기(초), 작업 기록 보관(초).",
+  "sweep_seconds": 300,
+  "state_ttl_seconds": 3600
 }

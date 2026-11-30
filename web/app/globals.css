@@ -189,3 +189,20 @@ button.play:disabled { opacity: .4; cursor: not-allowed; }
 .table th { background: var(--soft); font-weight: 700; color: #4a4766; }
 .table tr:last-child td { border-bottom: 0; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 12px); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; z-index: 30; margin: 0; }
+
+/* 개선: 파형·전후 비교·오류 안내·지금 하는 일 */
+.wave { display: block; width: 100%; margin-top: 4px; }
+.wave rect { fill: var(--primary-2); }
+.wave-muted rect { fill: #b9b5d6; }
+.wave-loading { background: linear-gradient(90deg, var(--soft), #f6f4ff, var(--soft)); border-radius: 6px; }
+.wave-none { font-size: 11px; color: var(--muted); display: flex; align-items: center; }
+.result-row { padding: var(--s3) 0; display: flex; flex-direction: column; gap: 6px; }
+.result-row + .result-row, .result-row + .list-row { border-top: 1px solid var(--border); }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.cmp-btn { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 6px; min-height: var(--touch); padding: 6px 8px; border: 0; border-radius: var(--r-s); background: var(--soft); color: var(--primary); cursor: pointer; font: inherit; }
+.cmp-btn:disabled { opacity: .45; cursor: not-allowed; }
+.cmp-btn .wave { margin: 0; }
+.cmp-tag { font-size: 11px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: #fff; color: #6b67a0; }
+.cmp-after { background: var(--primary); color: #fff; }
+.error-box { background: #fde8ec; color: #8f2337; border-radius: var(--r-s); padding: var(--s3); font-size: 13px; line-height: 1.6; }
+.now-doing { margin: 0; font-size: 13px; font-weight: 600; color: var(--primary); }

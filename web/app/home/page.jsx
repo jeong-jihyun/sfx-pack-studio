@@ -5,7 +5,7 @@ import VaultList from "../../components/VaultList";
 import DraftCard from "../../components/DraftCard";
 import { HeroBars } from "../../components/Waveform";
 import { IconChevron } from "../../components/Icons";
-import { listPacks } from "../../lib/vault";
+import { listPacks, fmt, QUOTA } from "../../lib/vault";
 import { getDraft } from "../../lib/draft";
 
 // UI-01 홈: 나의 효과음 팩(보라 카드) · 이번 작업 · 작업 순서/내 보관함
@@ -29,7 +29,7 @@ export default function Home() {
       <button className="hero" onClick={() => setTab("recent")} aria-label={`나의 효과음 팩 ${packs.length}개, 보관함 보기`}>
         <div className="row"><span className="caption">나의 효과음 팩</span><IconChevron /></div>
         <p className="hero-num">{packs.length}개</p>
-        <span className="caption">{packs.length ? "이 폰의 보관함에 있어요" : "아직 만든 팩이 없어요"}</span>
+        <span className="caption">{packs.length ? `보관함 ${fmt(packs.reduce((a, p) => a + p.size, 0))} / ${fmt(QUOTA)} 사용` : "아직 만든 팩이 없어요"}</span>
         <HeroBars />
       </button>
 

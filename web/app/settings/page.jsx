@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getDraft, updateDraft, DEFAULT_OPTIONS } from "../../lib/draft";
 import { IconAlert, IconArrow, IconFiles } from "../../components/Icons";
+import audioCfg from "../../config/audio.json";
 
 // UI-03 팩 설정 (F-03 팩 정보, F-04~F-06·F-09 처리 옵션) + 기능정의서 4장 입력 검증
 const THEMES = ["Doors", "Game", "Notification", "Comic", "Nature", "Robot", "UI Click", "Rain"];
@@ -107,6 +108,10 @@ export default function SettingsPage() {
             <button key={t} type="button" className={`chip chip-btn-plain ${v.theme === t ? "chip-on" : ""}`} onClick={() => set({ theme: t })}>{t}</button>
           ))}
         </div>
+      </section>
+
+      <section className="card stack-sm">
+        <h2 className="h2">파일명 규칙</h2>
         <label className="field">
           <span className="field-label">파일 이름 앞글자</span>
           <input className={`input ${show("prefix") ? "is-error" : ""}`} value={v.prefix} maxLength={24} placeholder="예: doors" autoCapitalize="none" autoCorrect="off" spellCheck={false}
@@ -114,11 +119,20 @@ export default function SettingsPage() {
           <span className="field-help">결과 파일 이름: {v.prefix || "prefix"}_01_파일이름.wav</span>
           {show("prefix") && <span className="field-error">{errors.prefix}</span>}
         </label>
+        <p className="caption" style={{ margin: 0 }}>규칙: 앞글자_번호_원래이름.wav · 같은 이름이 나오면 서버가 겹치지 않게 바꿔요.</p>
       </section>
 
       <section className="card stack-sm">
-        <h2 className="h2">변환 규격</h2>
-        <p className="caption" style={{ margin: 0 }}>출력: 16비트 WAV · 44.1kHz (예시 값이에요. 판매처 최신 규격을 확인해 주세요.)</p>
+        <h2 className="h2">출력 규격</h2>
+        <ul className="list">
+          <li className="list-row"><div className="list-main"><div className="list-title">판매용 파일</div><div className="list-sub">WAV · 16비트 · 44.1kHz</div></div><span className="badge">고정</span></li>
+          <li className="list-row"><div className="list-main"><div className="list-title">미리듣기</div><div className="list-sub">MP3 · 팩 전체를 이어 붙여 최대 30초</div></div><span className="badge">{v.options.createPreviewMp3 ? "만듦" : "안 만듦"}</span></li>
+        </ul>
+        <p className="caption" style={{ margin: 0 }}>예시 값이에요. 판매처(AudioJungle·Pond5 등) 최신 규격을 확인해 주세요.</p>
+      </section>
+
+      <section className="card stack-sm">
+        <h2 className="h2">오디오 옵션</h2>
         <ul className="list">
           {OPTIONS.map((o) => (
             <li key={o.key} className="list-row">
@@ -134,6 +148,18 @@ export default function SettingsPage() {
             </li>
           ))}
         </ul>
+        {[["fadeInMs", "페이드 인 (시작을 부드럽게)"], ["fadeOutMs", "페이드 아웃 (끝을 부드럽게)"]].map(([k, label]) => (
+          <div key={k} className="field">
+            <span className="field-label">{label}</span>
+            <div className="chips" role="radiogroup" aria-label={label}>
+              {audioCfg.fade_choices_ms.map((ms) => (
+                <button key={ms} type="button" role="radio" aria-checked={v.options[k] === ms}
+                  className={`chip chip-btn-plain ${v.options[k] === ms ? "chip-on" : ""}`}
+                  onClick={() => setV({ ...v, options: { ...v.options, [k]: ms } })}>{ms === 0 ? "없음" : `${ms}ms`}</button>
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="card stack-sm">

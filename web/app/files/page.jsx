@@ -5,6 +5,7 @@ import cfg from "../../config/upload.json";
 import { getDraft, updateDraft } from "../../lib/draft";
 import { fmt } from "../../lib/vault";
 import { IconFiles, IconPlay, IconAlert, IconArrow, IconPlus } from "../../components/Icons";
+import Wave from "../../components/Wave";
 
 // UI-02 원본 파일 선택 (F-01 다중 선택·목록, F-02 미리듣기)
 const MB = 1024 * 1024;
@@ -112,6 +113,7 @@ export default function FilesPage() {
                 <div className="list-main" title={f.name}>
                   <div className="list-title ellipsis">{f.name}</div>
                   <div className="list-sub">{f.ext.slice(1).toUpperCase()} · {fmt(f.size)}{f.seconds != null ? ` · ${f.seconds}초` : " · 길이 확인 불가"}</div>
+                  <Wave blob={f.blob} height={22} label={`${f.name} 파형`} />
                 </div>
                 <button className="chip-btn" onClick={() => remove(f.id)} aria-label={`${f.name} 빼기`}>빼기</button>
               </li>

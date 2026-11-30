@@ -1,117 +1,189 @@
-"""API 흐름 시험: 팩 생성 → 업로드 → 빌드 → 진행 조회 → ZIP 내려받기 → 즉시 삭제."""
+"""API 시험: 받기 열쇠, 전체 흐름, 앞·뒤 무음 따로, 페이드, 무음 과다, 재시작 복구, 정기 정리, 중복 빌드."""
 import io
+import os
+import shutil
+import struct
 import subprocess
 import time
+import wave
 import zipfile
 
-import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app, PACKS
+from app import main
+from app.main import app
+from app.store import MemoryStore
 
 c = TestClient(app)
 
 
-def mp3_bytes(freq=440, secs=0.6):
-    """앞뒤에 무음이 붙은 진짜 MP3를 ffmpeg로 만든다."""
-    flt = f"sine=frequency={freq}:duration={secs},adelay=300|300,apad=pad_dur=0.3"
-    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", flt, "-f", "mp3", "-"], capture_output=True)
+def audio(fmt="mp3", freq=440, secs=0.6, lead=0.3, tail=0.3, vol=1.0):
+    """앞뒤에 무음이 붙은 진짜 오디오를 ffmpeg로 만든다."""
+    flt = f"sine=frequency={freq}:duration={secs},volume={vol},adelay={int(lead*1000)}|{int(lead*1000)},apad=pad_dur={tail}"
+    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", flt, "-f", fmt, "-"], capture_output=True)
     assert r.returncode == 0
     return r.stdout
 
 
 def new_pack(**kw):
-    body = {"name": "Door Pack", "theme": "Doors", "prefix": "doors", **kw}
-    r = c.post("/api/v1/packs", json=body)
+    r = c.post("/api/v1/packs", json={"name": "Door Pack", "theme": "Doors", "prefix": "doors", **kw})
     assert r.status_code == 201, r.text
-    return r.json()["id"]
+    b = r.json()
+    return b["id"], {"X-Pack-Token": b["token"]}
 
 
-def wait(jid, limit=60):
+def build(pid, h, files):
+    c.post(f"/api/v1/packs/{pid}/files", files=files, headers=h)
+    r = c.post(f"/api/v1/packs/{pid}/build", headers=h)
+    assert r.status_code == 202, r.text
+    jid = r.json()["jobId"]
     t = time.time()
-    while time.time() - t < limit:
-        j = c.get(f"/api/v1/jobs/{jid}").json()
+    while time.time() - t < 60:
+        j = c.get(f"/api/v1/jobs/{jid}", headers=h).json()
         if j["status"] in ("DONE", "FAILED"):
             return j
         time.sleep(0.2)
     raise AssertionError("빌드가 끝나지 않음")
 
 
-def test_health():
-    r = c.get("/api/v1/health")
-    assert r.status_code == 200
-    assert r.json()["ffmpeg"]["installed"] is True
+def wav_frames(data):
+    with wave.open(io.BytesIO(data)) as w:
+        raw = w.readframes(w.getnframes())
+    return struct.unpack("<" + "h" * (len(raw) // 2), raw)
+
+
+def row_of(pid, h):
+    return c.get(f"/api/v1/packs/{pid}/metadata", headers=h).json()["rows"][0]
+
+
+def test_health_and_store_kind():
+    b = c.get("/api/v1/health").json()
+    assert b["ffmpeg"]["installed"] and b["stateStore"] == {"kind": "memory", "ok": True}
 
 
 def test_validation():
-    r = c.post("/api/v1/packs", json={"name": "a", "theme": "b", "prefix": "Bad Prefix!"})
-    assert r.status_code == 422
+    assert c.post("/api/v1/packs", json={"name": "a", "theme": "b", "prefix": "Bad!"}).status_code == 422
     r = c.post("/api/v1/packs", json={"name": "a/b", "theme": "b", "prefix": "ok"})
     assert r.status_code == 400 and r.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
-def test_upload_rejects_non_audio():
-    pid = new_pack()
-    r = c.post(f"/api/v1/packs/{pid}/files", files=[("files", ("notes.txt", b"hi", "text/plain"))])
-    assert r.json()["rejected"][0]["code"] == "UNSUPPORTED_MEDIA_TYPE"
-    c.delete(f"/api/v1/packs/{pid}")
+def test_token_required():
+    pid, h = new_pack()
+    assert c.get(f"/api/v1/packs/{pid}").status_code == 403
+    assert c.get(f"/api/v1/packs/{pid}", headers={"X-Pack-Token": "wrong"}).status_code == 403
+    assert c.get(f"/api/v1/packs/{pid}/download").status_code == 403
+    assert c.get(f"/api/v1/packs/{pid}", headers=h).status_code == 200
+    c.delete(f"/api/v1/packs/{pid}", headers=h)
 
 
-def test_build_steps_zip_and_cleanup():
-    pid = new_pack()
-    files = [("files", ("Door Open.mp3", mp3_bytes(440), "audio/mpeg")),
-             ("files", ("broken.wav", b"not audio", "audio/wav"))]
-    c.post(f"/api/v1/packs/{pid}/files", files=files)
-    r = c.post(f"/api/v1/packs/{pid}/build")
-    assert r.status_code == 202
-    j = wait(r.json()["jobId"])
-    assert j["status"] == "DONE", j
-    assert j["progress"] == 100
-    assert all(s["status"] == "DONE" for s in j["steps"])
-    failed = [f for f in j["files"] if f["status"] == "FAILED"]
-    assert failed and failed[0]["source"] == "broken.wav"
-
-    meta = c.get(f"/api/v1/packs/{pid}/metadata").json()
-    assert meta["rows"][0]["file"] == "doors_01_door_open.wav"
-    assert meta["rows"][0]["bits"] == 16 and meta["rows"][0]["seconds"] < 1.1  # 앞뒤 무음 잘림
-    assert "door" in meta["tags"]
-
-    d = PACKS[pid]["dir"]
-    r = c.get(f"/api/v1/packs/{pid}/download")
-    assert r.status_code == 200
+def test_full_flow_zip_and_delete_after_download():
+    pid, h = new_pack()
+    j = build(pid, h, [("files", ("Door Open.mp3", audio(), "audio/mpeg")),
+                       ("files", ("notes.txt", b"hi", "text/plain")),
+                       ("files", ("broken.wav", b"not audio", "audio/wav"))])
+    assert j["status"] == "DONE" and j["progress"] == 100
+    assert [f for f in j["files"] if f["status"] == "FAILED"][0]["code"] == "BROKEN_AUDIO"
+    ok = [f for f in j["files"] if f.get("file")][0]
+    assert ok["rate"] == 44100 and ok["bits"] == 16
+    row = row_of(pid, h)
+    assert row["file"] == "doors_01_door_open.wav" and "silence_ratio" in row
+    r = c.get(f"/api/v1/packs/{pid}/download", headers=h)
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
     assert {"wav/doors_01_door_open.wav", "list.csv", "description.txt", "demo.mp3"} <= set(names)
-    # 내려받은 즉시 서버에서 삭제
-    assert pid not in PACKS and not d.exists()
-    assert c.get(f"/api/v1/packs/{pid}").status_code == 404
+    assert not (main.ROOT / pid).exists()  # 받은 즉시 삭제
+    assert c.get(f"/api/v1/packs/{pid}", headers=h).status_code == 404
 
 
-def test_options_off_skip_steps():
-    pid = new_pack(removeLeadingSilence=False, removeTrailingSilence=False, normalize=False, createPreviewMp3=False)
-    c.post(f"/api/v1/packs/{pid}/files", files=[("files", ("a.mp3", mp3_bytes(), "audio/mpeg"))])
-    j = wait(c.post(f"/api/v1/packs/{pid}/build").json()["jobId"])
-    st = {s["code"]: s["status"] for s in j["steps"]}
-    assert st["TRIM_SILENCE"] == st["NORMALIZE"] == st["PREVIEW_MP3"] == "SKIPPED"
-    meta = c.get(f"/api/v1/packs/{pid}/metadata").json()
-    assert meta["rows"][0]["seconds"] > 1.1  # 무음을 자르지 않음
-    c.delete(f"/api/v1/packs/{pid}")
+def test_leading_and_trailing_silence_are_independent():
+    # 앞만 자르기 → 뒤 무음은 남아야 함
+    pid, h = new_pack(removeLeadingSilence=True, removeTrailingSilence=False, normalize=False)
+    build(pid, h, [("files", ("a.wav", audio("wav", lead=0.4, tail=0.4), "audio/wav"))])
+    row = row_of(pid, h)
+    assert row["lead_silence"] < 0.05 and row["tail_silence"] > 0.3, row
+    c.delete(f"/api/v1/packs/{pid}", headers=h)
+    # 뒤만 자르기 → 앞 무음이 남아야 함
+    pid, h = new_pack(removeLeadingSilence=False, removeTrailingSilence=True, normalize=False)
+    build(pid, h, [("files", ("a.wav", audio("wav", lead=0.4, tail=0.4), "audio/wav"))])
+    row = row_of(pid, h)
+    assert row["lead_silence"] > 0.3 and row["tail_silence"] < 0.05, row
+    c.delete(f"/api/v1/packs/{pid}", headers=h)
 
 
-def test_empty_build_rejected():
-    pid = new_pack()
-    r = c.post(f"/api/v1/packs/{pid}/build")
-    assert r.status_code == 400
-    c.delete(f"/api/v1/packs/{pid}")
+def test_fade_in_out():
+    pid, h = new_pack(normalize=False, fadeInMs=100, fadeOutMs=100)
+    build(pid, h, [("files", ("tone.wav", audio("wav", secs=1.0, lead=0, tail=0), "audio/wav"))])
+    z = zipfile.ZipFile(io.BytesIO(c.get(f"/api/v1/packs/{pid}/download", headers=h).content))
+    v = wav_frames(z.read("wav/doors_01_tone.wav"))
+    start = max(abs(x) for x in v[:200])
+    middle = max(abs(x) for x in v[len(v) // 2: len(v) // 2 + 2000])
+    end = max(abs(x) for x in v[-200:])
+    assert start < middle * 0.1 and end < middle * 0.1
+
+
+def test_too_much_silence_flagged():
+    pid, h = new_pack(removeLeadingSilence=False, removeTrailingSilence=False, normalize=False)
+    build(pid, h, [("files", ("mostly silent.wav", audio("wav", secs=0.2, lead=1.0, tail=1.0), "audio/wav"))])
+    issues = row_of(pid, h)["issues"]
+    assert "무음이 너무 많음" in issues and "앞 무음" in issues and "뒤 무음" in issues
+    c.delete(f"/api/v1/packs/{pid}", headers=h)
 
 
 def test_very_quiet_file_is_not_cut_to_nothing():
-    """무음 기준보다 작은 소리도 0초가 되지 않고 남아야 한다."""
-    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=880:duration=0.3,volume=0.02",
-                        "-f", "wav", "-"], capture_output=True)
-    pid = new_pack()
-    c.post(f"/api/v1/packs/{pid}/files", files=[("files", ("quiet.wav", r.stdout, "audio/wav"))])
-    j = wait(c.post(f"/api/v1/packs/{pid}/build").json()["jobId"])
+    pid, h = new_pack()
+    j = build(pid, h, [("files", ("quiet.wav", audio("wav", secs=0.3, lead=0, tail=0, vol=0.002), "audio/wav"))])
     f = [x for x in j["files"] if x.get("file")][0]
-    assert f["seconds"] > 0.2
-    assert "소리가 너무 작아 무음 정리를 건너뜀" in f["issues"]
-    c.delete(f"/api/v1/packs/{pid}")
+    assert f["seconds"] > 0.2 and "소리가 너무 작아 무음 정리를 건너뜀" in f["issues"]
+    c.delete(f"/api/v1/packs/{pid}", headers=h)
+
+
+def test_restart_marks_files_lost(monkeypatch):
+    pid, h = new_pack()
+    c.post(f"/api/v1/packs/{pid}/files", files=[("files", ("a.mp3", audio(), "audio/mpeg"))], headers=h)
+    monkeypatch.setattr(main, "BOOT_ID", "rebooted")  # 재시작 흉내
+    shutil.rmtree(main.ROOT / pid)
+    assert c.get(f"/api/v1/packs/{pid}", headers=h).json()["status"] == "LOST"
+    r = c.post(f"/api/v1/packs/{pid}/build", headers=h)
+    assert r.status_code == 410 and r.json()["error"]["code"] == "FILES_LOST"
+    c.delete(f"/api/v1/packs/{pid}", headers=h)
+
+
+def test_restart_during_build_and_duplicate_build(monkeypatch):
+    pid, h = new_pack()
+    c.post(f"/api/v1/packs/{pid}/files", files=[("files", ("a.mp3", audio(), "audio/mpeg"))], headers=h)
+    main.BUILD_SLOT.acquire()  # 빌드가 시작되지 못하게 붙잡아 둠
+    try:
+        jid = c.post(f"/api/v1/packs/{pid}/build", headers=h).json()["jobId"]
+        assert c.post(f"/api/v1/packs/{pid}/build", headers=h).status_code == 409  # 중복 빌드 방지
+        monkeypatch.setattr(main, "BOOT_ID", "rebooted")
+        j = c.get(f"/api/v1/jobs/{jid}", headers=h).json()
+        assert j["status"] == "FAILED" and j["errors"][-1]["code"] == "FILES_LOST"
+    finally:
+        main.BUILD_SLOT.release()
+    time.sleep(1.5)
+    c.delete(f"/api/v1/packs/{pid}", headers=h)
+
+
+def test_sweep_removes_old_packs_and_orphan_dirs():
+    pid, h = new_pack()
+    p = main.STORE.get(f"sfx:pack:{pid}")
+    p["touched"] = time.time() - 10 ** 6
+    main.STORE.set(f"sfx:pack:{pid}", p, 3600)
+    orphan = main.ROOT / "pack_ffffffffffff"
+    orphan.mkdir(exist_ok=True)
+    os.utime(orphan, (time.time() - 3600, time.time() - 3600))
+    assert main.sweep() >= 2
+    assert main.STORE.get(f"sfx:pack:{pid}") is None and not (main.ROOT / pid).exists() and not orphan.exists()
+
+
+def test_memory_store_ttl():
+    s = MemoryStore()
+    s.set("k", {"a": 1}, 1)
+    assert s.get("k") == {"a": 1} and s.keys("k") == ["k"]
+    time.sleep(1.1)
+    assert s.get("k") is None
+
+
+def test_empty_build_rejected():
+    pid, h = new_pack()
+    assert c.post(f"/api/v1/packs/{pid}/build", headers=h).status_code == 400
+    c.delete(f"/api/v1/packs/{pid}", headers=h)

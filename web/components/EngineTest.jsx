@@ -35,19 +35,19 @@ export default function EngineTest() {
       setPhase("uploading");
       const pack = await createPack({ name: "엔진 시험 팩", theme: "Test", prefix: "test" });
       setPackId(pack.id);
-      const up = await uploadFiles(pack.id, files);
+      const up = await uploadFiles(pack.id, pack.token, files);
       if (up.rejected.length) setMsg(`제외된 파일: ${up.rejected.map((r) => `${r.name}(${r.message})`).join(", ")}`);
       if (!up.added.length) throw new Error("올릴 수 있는 오디오 파일이 없어요.");
       setPhase("building");
-      const { jobId } = await startBuild(pack.id);
+      const { jobId } = await startBuild(pack.id, pack.token);
       for (;;) {
-        const j = await getJob(jobId);
+        const j = await getJob(jobId, pack.token);
         setJob(j);
         if (j.status === "DONE") {
           // 메타데이터 → ZIP 받기(서버 즉시 삭제) → 폰 보관함 저장
           setPhase("saving");
-          const meta = await getMetadata(pack.id);
-          const zipBlob = await fetchZip(pack.id);
+          const meta = await getMetadata(pack.id, pack.token);
+          const zipBlob = await fetchZip(pack.id, pack.token);
           const okFiles = j.files.filter((f) => f.file);
           try {
             setRec(await savePack({ id: pack.id, name: "엔진 시험 팩", theme: "Test", prefix: "test", zipBlob, meta, files: okFiles }));

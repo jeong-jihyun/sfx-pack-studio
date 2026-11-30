@@ -11,6 +11,8 @@ export const DEFAULT_OPTIONS = {
   removeTrailingSilence: true,
   normalize: true,
   createPreviewMp3: true,
+  fadeInMs: 0,
+  fadeOutMs: 0,
 };
 
 export async function getDraft() {
@@ -38,7 +40,8 @@ export async function updateDraft(patch) {
   const cur = (await getDraft()) || (await newDraft());
   const next = { ...cur, ...patch, key: KEY, updatedAt: Date.now() };
   // 파일이나 설정이 바뀌면 이전 빌드 결과는 무효 (UI 설계서 4장)
-  if (("files" in patch || "options" in patch || "prefix" in patch) && !("build" in patch)) next.build = null;
+  const changed = ["files", "options", "prefix", "name", "theme"].some((k) => k in patch && JSON.stringify(patch[k]) !== JSON.stringify(cur[k]));
+  if (changed && !("build" in patch)) next.build = null;
   await tx("readwrite", (s) => s.put(next));
   return next;
 }
