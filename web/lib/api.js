@@ -35,7 +35,8 @@ export const uploadFiles = (packId, token, files) => {
   files.forEach((f) => fd.append("files", f, f.name));
   return call(`/api/v1/packs/${packId}/files`, { method: "POST", body: fd, ...h(token) }, 180000);
 };
-export const startBuild = (packId, token) => call(`/api/v1/packs/${packId}/build`, { method: "POST", ...h(token) });
+export const startBuild = (packId, token, cuts = {}) =>
+  call(`/api/v1/packs/${packId}/build`, { method: "POST", body: JSON.stringify({ cuts }), ...h(token, { "Content-Type": "application/json" }) });
 export const getJob = (jobId, token) => call(`/api/v1/jobs/${jobId}`, h(token), 30000);
 export const getMetadata = (packId, token) => call(`/api/v1/packs/${packId}/metadata`, h(token));
 

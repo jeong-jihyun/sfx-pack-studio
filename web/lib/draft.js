@@ -15,6 +15,7 @@ export const DEFAULT_OPTIONS = {
   fadeOutMs: 0,
   sampleRate: 44100,
   mp3Copies: false,
+  denoise: "off",
 };
 
 export async function getDraft() {

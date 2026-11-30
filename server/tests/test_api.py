@@ -234,3 +234,44 @@ def test_preview_has_all_tracks_and_watermark():
         return abs(sum(v * cmath.exp(-2j * math.pi * freq * i / 8000) for i, v in enumerate(vals[:4000]))) / n
     assert power(1500) > power(1000) * 5
     c.delete(f"/api/v1/packs/{pid}", headers=h)
+
+
+def _rms(frames):
+    import math
+    return math.sqrt(sum(v * v for v in frames) / max(len(frames), 1))
+
+
+def test_cut_and_denoise():
+    # 1초 무음 같은 잡음 + 1초 소리 + 1초 잡음. 편집으로 0.5~2.5초만 남기고, 잡음 줄이기를 켠다
+    noise_tone = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anoisesrc=d=3:c=white:a=0.02", "-f", "lavfi", "-i",
+                                 "sine=frequency=440:duration=1,adelay=1000|1000,apad=pad_dur=1", "-filter_complex", "amix=inputs=2:normalize=0",
+                                 "-f", "wav", "-"], capture_output=True).stdout
+    def make(denoise):
+        pid, h = new_pack(normalize=False, removeLeadingSilence=False, removeTrailingSilence=False, denoise=denoise)
+        c.post(f"/api/v1/packs/{pid}/files", files=[("files", ("hiss.wav", noise_tone, "audio/wav"))], headers=h)
+        r = c.post(f"/api/v1/packs/{pid}/build", json={"cuts": {"hiss.wav": {"start": 0.5, "end": 2.5}}}, headers=h)
+        assert r.status_code == 202, r.text
+        jid = r.json()["jobId"]
+        for _ in range(100):
+            j = c.get(f"/api/v1/jobs/{jid}", headers=h).json()
+            if j["status"] in ("DONE", "FAILED"):
+                break
+            time.sleep(0.3)
+        assert j["status"] == "DONE", j
+        z = zipfile.ZipFile(io.BytesIO(c.get(f"/api/v1/packs/{pid}/download", headers=h).content))
+        return j, wav_frames(z.read("wav/doors_01_hiss.wav"))
+    j_off, v_off = make("off")
+    j_on, v_on = make("strong")
+    secs = [f for f in j_off["files"] if f.get("file")][0]["seconds"]
+    assert 1.95 < secs < 2.05  # 편집한 구간(2초)만 남음
+    # 앞 0.4초(잡음만 있는 구간)의 크기가 잡음 줄이기로 확실히 작아짐 (스테레오 44.1kHz)
+    head = int(0.4 * 44100) * 2
+    assert _rms(v_on[:head]) < _rms(v_off[:head]) * 0.5
+
+
+def test_bad_cut_rejected():
+    pid, h = new_pack()
+    c.post(f"/api/v1/packs/{pid}/files", files=[("files", ("a.mp3", audio(), "audio/mpeg"))], headers=h)
+    r = c.post(f"/api/v1/packs/{pid}/build", json={"cuts": {"a.mp3": {"start": 1.0, "end": 0.5}}}, headers=h)
+    assert r.status_code == 400
+    c.delete(f"/api/v1/packs/{pid}", headers=h)

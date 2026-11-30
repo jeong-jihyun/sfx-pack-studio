@@ -29,10 +29,12 @@ def safe_name(stem, prefix, idx):
 
 
 def process_file(src, dst, st, trim_start=True, trim_end=True, normalize=True,
-                 fade_in_ms=0, fade_out_ms=0, trim=None):
+                 fade_in_ms=0, fade_out_ms=0, trim=None, cut=None, denoise=None):
     """앞 무음·뒤 무음 자르기(각각 따로) → 페이드 인·아웃 → 음량 맞춤 → 16비트 WAV.
 
-    1차: 무음 자르기만 해서 임시 WAV를 만든다 (페이드 길이를 정확히 재려고).
+    cut=(시작초, 끝초): 사용자가 편집 화면에서 고른 구간만 남긴다.
+    denoise="light"|"strong": 잡음 줄이기(afftdn).
+    1차: 구간 자르기 → 잡음 줄이기 → 무음 자르기로 임시 WAV를 만든다 (페이드 길이를 정확히 재려고).
     2차: 페이드·음량 맞춤을 적용해 최종 WAV를 만든다.
     소리 전체가 무음 기준보다 작아 다 잘려 버리면, 자르지 않고 다시 만든다.
     돌려주는 값: {"trim_skipped": bool}
@@ -41,10 +43,11 @@ def process_file(src, dst, st, trim_start=True, trim_end=True, normalize=True,
         trim_start = trim_end = trim
     tmp = Path(dst).with_suffix(".trim.wav")
     try:
-        _ffmpeg(src, tmp, _trim_filter(st, trim_start, trim_end), st)
+        pre = _pre_filter(st, cut, denoise, src)
+        _ffmpeg(src, tmp, pre + _trim_filter(st, trim_start, trim_end), st)
         skipped = False
         if (trim_start or trim_end) and wav_info(tmp)["seconds"] < 0.01:
-            _ffmpeg(src, tmp, [], st)
+            _ffmpeg(src, tmp, pre, st)
             skipped = True
         dur = wav_info(tmp)["seconds"]
         parts = []
@@ -61,6 +64,35 @@ def process_file(src, dst, st, trim_start=True, trim_end=True, normalize=True,
         return {"trim_skipped": skipped}
     finally:
         Path(tmp).unlink(missing_ok=True)
+
+
+def noise_floor_db(src, st):
+    """파일에서 가장 조용한 구간들(50ms 단위, 하위 n%)의 평균 크기(dB). 잡음 줄이기의 기준으로 쓴다."""
+    import math
+    rate = st["sample_rate"]  # 낮춰서 재면 고음 잡음이 빠져 실제보다 작게 나온다
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"], capture_output=True)
+    v = struct.unpack("<" + "h" * (len(r.stdout) // 2), r.stdout)
+    win = rate // 20
+    rms = sorted(math.sqrt(sum(x * x for x in v[i:i + win]) / win) for i in range(0, len(v) - win, win))
+    if not rms:
+        return -60.0
+    low = [x for x in rms[: max(1, len(rms) * st.get("denoise_floor_percentile", 10) // 100)] if x > 0]
+    if not low:
+        return -80.0
+    db = 20 * math.log10((sum(low) / len(low)) / 32768)
+    return max(-80.0, min(-20.0, round(db, 1)))
+
+
+def _pre_filter(st, cut, denoise, src=None):
+    parts = []
+    if cut:
+        a, b = float(cut[0]), float(cut[1])
+        if b > a >= 0:
+            parts.append(f"atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS")
+    nr = st.get("denoise_levels", {}).get(denoise or "")
+    if nr and src is not None:
+        parts.append(f"afftdn=nr={nr}:nf={noise_floor_db(src, st)}")
+    return parts
 
 
 def _trim_filter(st, start, end):

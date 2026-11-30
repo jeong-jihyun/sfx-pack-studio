@@ -167,6 +167,17 @@ export default function SettingsPage() {
             </li>
           ))}
         </ul>
+        <div className="field">
+          <span className="field-label">잡음 줄이기 (쉬익 하는 바탕 잡음)</span>
+          <div className="chips" role="radiogroup" aria-label="잡음 줄이기">
+            {[["off", "없음"], ["light", "약하게"], ["strong", "강하게"]].map(([k, label]) => (
+              <button key={k} type="button" role="radio" aria-checked={v.options.denoise === k}
+                className={`chip chip-btn-plain ${v.options.denoise === k ? "chip-on" : ""}`}
+                onClick={() => setV({ ...v, options: { ...v.options, denoise: k } })}>{label}</button>
+            ))}
+          </div>
+          {v.options.denoise === "strong" && <span className="field-help">강하게는 소리 끝의 울림까지 줄어들 수 있어요. 결과의 &apos;전/후&apos;로 꼭 들어 보세요.</span>}
+        </div>
         {[["fadeInMs", "페이드 인 (시작을 부드럽게)"], ["fadeOutMs", "페이드 아웃 (끝을 부드럽게)"]].map(([k, label]) => (
           <div key={k} className="field">
             <span className="field-label">{label}</span>

@@ -169,6 +169,12 @@ class PackCreate(BaseModel):
     fadeOutMs: int = Field(default=0, ge=0, le=5000)
     sampleRate: int = 44100
     mp3Copies: bool = False
+    denoise: str = Field(default="off", pattern=r"^(off|light|strong)$")
+
+
+class BuildRequest(BaseModel):
+    # 편집 화면에서 고른 구간: {"원래 파일 이름": {"start": 0.2, "end": 1.4}}
+    cuts: dict[str, dict[str, float]] = {}
 
 
 @app.exception_handler(HTTPException)
@@ -310,8 +316,14 @@ def download_preview(pid: str, x_pack_token: str = Header(None)):
 
 
 @app.post("/api/v1/packs/{pid}/build", status_code=202)
-def start_build(pid: str, x_pack_token: str = Header(None)):
+def start_build(pid: str, body: BuildRequest | None = None, x_pack_token: str = Header(None)):
     p = load_pack(pid, x_pack_token)
+    cuts = {}
+    for name, c in ((body.cuts if body else {}) or {}).items():
+        a, b = c.get("start", 0), c.get("end", 0)
+        if not (0 <= a < b):
+            err(400, "VALIDATION_ERROR", f"{name}: 자를 구간이 잘못됐어요(시작은 끝보다 앞이어야 해요).")
+        cuts[name] = [a, b]
     require_files(p)
     if p["status"] == "BUILDING":
         err(409, "JOB_ALREADY_RUNNING", "이 팩은 이미 빌드 중이에요.")
@@ -324,7 +336,7 @@ def start_build(pid: str, x_pack_token: str = Header(None)):
            "currentFile": None, "steps": [{"code": c, "status": "PENDING"} for c in STEPS],
            "files": [], "errors": [], "startedAt": now(), "finishedAt": None}
     save_job(job)
-    p["status"], p["jobId"] = "BUILDING", jid
+    p["status"], p["jobId"], p["cuts"] = "BUILDING", jid, cuts
     save_pack(p)
     threading.Thread(target=run_build, args=(pid, jid), daemon=True).start()
     return {"jobId": jid, "packId": pid}
@@ -449,7 +461,8 @@ def _build(p, job):
         dst = wav_dir / name
         try:
             res = core.process_file(f["path"], dst, st, trim_start=trim_s, trim_end=trim_e, normalize=opt["normalize"],
-                                    fade_in_ms=opt.get("fadeInMs", 0), fade_out_ms=opt.get("fadeOutMs", 0))
+                                    fade_in_ms=opt.get("fadeInMs", 0), fade_out_ms=opt.get("fadeOutMs", 0),
+                                    cut=(p.get("cuts") or {}).get(f["original"]), denoise=opt.get("denoise"))
             rows.append({"f": f, "dst": dst, "trim_skipped": res["trim_skipped"]})
         except RuntimeError as e:
             print(f"[변환 실패] {f['original']}: {e}", flush=True)

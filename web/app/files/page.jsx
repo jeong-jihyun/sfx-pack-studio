@@ -6,6 +6,7 @@ import { getDraft, updateDraft } from "../../lib/draft";
 import { fmt } from "../../lib/vault";
 import { IconFiles, IconPlay, IconAlert, IconArrow, IconPlus } from "../../components/Icons";
 import Wave from "../../components/Wave";
+import TrimEditor from "../../components/TrimEditor";
 
 // UI-02 원본 파일 선택 (F-01 다중 선택·목록, F-02 미리듣기)
 const MB = 1024 * 1024;
@@ -31,6 +32,7 @@ export default function FilesPage() {
   const [notes, setNotes] = useState([]);
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(null);
+  const [editing, setEditing] = useState(null);
   const input = useRef(null);
   const audio = useRef(null);
 
@@ -61,6 +63,13 @@ export default function FilesPage() {
     } catch (e) { msgs.push(e.message); }
     setNotes(msgs);
     setBusy(false);
+  }
+
+  async function saveTrim(id, trim) {
+    const next = files.map((f) => (f.id === id ? { ...f, trim } : f));
+    await updateDraft({ files: next });
+    setFiles(next);
+    setEditing(null);
   }
 
   async function remove(id) {
@@ -112,10 +121,14 @@ export default function FilesPage() {
                 </button>
                 <div className="list-main" title={f.name}>
                   <div className="list-title ellipsis">{f.name}</div>
-                  <div className="list-sub">{f.ext.slice(1).toUpperCase()} · {fmt(f.size)}{f.seconds != null ? ` · ${f.seconds}초` : " · 길이 확인 불가"}</div>
+                  <div className="list-sub">{f.ext.slice(1).toUpperCase()} · {fmt(f.size)}{f.seconds != null ? ` · ${f.seconds}초` : " · 길이 확인 불가"}{f.trim ? ` · ✂ ${f.trim.start}~${f.trim.end}초` : ""}</div>
                   <Wave blob={f.blob} height={22} label={`${f.name} 파형`} />
                 </div>
-                <button className="chip-btn" onClick={() => remove(f.id)} aria-label={`${f.name} 빼기`}>빼기</button>
+                <div className="row-actions">
+                  <button className="chip-btn" disabled={f.seconds == null} onClick={() => { audio.current?.pause(); setPlaying(null); setEditing(f); }}
+                    aria-label={`${f.name} 편집`} title={f.seconds == null ? "이 형식은 폰에서 읽을 수 없어 편집할 수 없어요" : ""}>편집</button>
+                  <button className="chip-btn" onClick={() => remove(f.id)} aria-label={`${f.name} 빼기`}>빼기</button>
+                </div>
               </li>
             ))}
           </ul>
@@ -126,6 +139,8 @@ export default function FilesPage() {
         </button>
         {notes.map((n, i) => <p key={i} className="notice warn"><IconAlert /> {n}</p>)}
       </section>
+
+      {editing && <TrimEditor file={editing} onClose={() => setEditing(null)} onSave={(t) => saveTrim(editing.id, t)} />}
 
       <p className="notice warn"><IconAlert /> 직접 제작했거나 상업적 사용 권한이 확인된 소리만 사용하세요.</p>
 

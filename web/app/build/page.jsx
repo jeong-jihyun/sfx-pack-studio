@@ -67,7 +67,8 @@ export default function BuildPage() {
     if (!up.added.length) throw Object.assign(new Error("올릴 수 있는 오디오 파일이 없어요."), { code: "UNSUPPORTED_MEDIA_TYPE" });
     const wm = draft.options.createPreviewMp3 ? await getWatermark() : null;
     if (wm) await uploadWatermark(pack.id, pack.token, wm.blob, wm.name);
-    const { jobId } = await startBuild(pack.id, pack.token);
+    const cuts = Object.fromEntries(files.filter((f) => f.trim).map((f) => [f.name, f.trim])); // 편집한 구간
+    const { jobId } = await startBuild(pack.id, pack.token, cuts);
     const next = await updateDraft({ build: { status: "RUNNING", packId: pack.id, token: pack.token, jobId, progress: 0, fileIds: files.map((f) => f.id) } });
     setD(next);
     return next.build;

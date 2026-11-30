@@ -29,5 +29,11 @@
   "preview_bitrate": "128k",
   "preview_gap_sec": 0.5,
   "preview_max_seconds": 600,
-  "watermark_max_mb": 5
+  "watermark_max_mb": 5,
+  "_denoise_notice": "잡음 줄이기 세기(afftdn nr, dB). 잡음 수준(nf)은 파일마다 가장 조용한 구간을 재서 자동으로 정한다.",
+  "denoise_levels": {
+    "light": 12,
+    "strong": 30
+  },
+  "denoise_floor_percentile": 10
 }
