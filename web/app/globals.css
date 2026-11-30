@@ -137,3 +137,10 @@ main.content { flex: 1; padding-top: var(--s2); padding-bottom: calc(var(--tab-h
 .list-row.is-failed .num, .list-row.is-failed .badge { background: #fde8ec; color: var(--danger); }
 .btn-outline { border: 1.5px solid #d9d2ff; }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 2단계: 내 보관함 */
+button.hero { width: 100%; border: 0; text-align: left; cursor: pointer; font: inherit; }
+.chip-btn { min-height: 36px; min-width: 44px; padding: 0 12px; border-radius: var(--r-pill); border: 0; background: var(--soft); color: var(--primary); font-size: 12.5px; font-weight: 700; cursor: pointer; flex: none; }
+.chip-danger { background: #fde8ec; color: var(--danger); }
+button.play { border: 0; cursor: pointer; }
+button.play:disabled { opacity: .4; cursor: not-allowed; }

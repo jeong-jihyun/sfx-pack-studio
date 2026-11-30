@@ -35,3 +35,10 @@ export const startBuild = (packId) => call(`/api/v1/packs/${packId}/build`, { me
 export const getJob = (jobId) => call(`/api/v1/jobs/${jobId}`);
 export const getMetadata = (packId) => call(`/api/v1/packs/${packId}/metadata`);
 export const downloadUrl = (packId) => `${API_URL}/api/v1/packs/${packId}/download`;
+
+// ZIP을 받아 온다 (받는 순간 서버의 원본·결과는 지워진다)
+export async function fetchZip(packId) {
+  const r = await fetch(downloadUrl(packId));
+  if (!r.ok) throw new Error("결과 ZIP을 받지 못했어요. 다시 빌드해 주세요.");
+  return r.blob();
+}

@@ -1,14 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Steps from "./Steps";
-import { health, createPack, uploadFiles, startBuild, getJob, downloadUrl } from "../lib/api";
+import Link from "next/link";
+import { health, createPack, uploadFiles, startBuild, getJob, getMetadata, fetchZip } from "../lib/api";
+import { savePack, saveZipToDevice, fmt } from "../lib/vault";
 import { IconFiles, IconAlert } from "./Icons";
 
 // 2단계 확인용: 변환 엔진(서버)을 실제 파일로 시험한다
 export default function EngineTest() {
   const [server, setServer] = useState({ state: "checking", sec: 0 });
   const [files, setFiles] = useState([]);
-  const [phase, setPhase] = useState("idle"); // idle | uploading | building | done | failed | downloaded
+  const [phase, setPhase] = useState("idle"); // idle | uploading | building | saving | saved | failed
+  const [rec, setRec] = useState(null); // 보관함 기록 (또는 보관 실패 시 임시 ZIP)
   const [job, setJob] = useState(null);
   const [packId, setPackId] = useState(null);
   const [msg, setMsg] = useState("");
@@ -40,7 +43,22 @@ export default function EngineTest() {
       for (;;) {
         const j = await getJob(jobId);
         setJob(j);
-        if (j.status === "DONE") { setPhase("done"); break; }
+        if (j.status === "DONE") {
+          // 메타데이터 → ZIP 받기(서버 즉시 삭제) → 폰 보관함 저장
+          setPhase("saving");
+          const meta = await getMetadata(pack.id);
+          const zipBlob = await fetchZip(pack.id);
+          const okFiles = j.files.filter((f) => f.file);
+          try {
+            setRec(await savePack({ id: pack.id, name: "엔진 시험 팩", theme: "Test", prefix: "test", zipBlob, meta, files: okFiles }));
+            setPhase("saved");
+          } catch (e) {
+            setRec({ zip: zipBlob, prefix: "test" });
+            setPhase("saved");
+            setMsg(e.message);
+          }
+          break;
+        }
         if (j.status === "FAILED") { setPhase("failed"); setMsg(j.errors[0]?.message || "변환에 실패했어요."); break; }
         await new Promise((r) => setTimeout(r, 800));
       }
@@ -51,7 +69,7 @@ export default function EngineTest() {
   }
 
   const statuses = Object.fromEntries((job?.steps || []).map((s) => [s.code, s.status]));
-  const busy = phase === "uploading" || phase === "building";
+  const busy = phase === "uploading" || phase === "building" || phase === "saving";
   const bytes = files.reduce((a, f) => a + f.size, 0);
   const totalSize = bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`;
 
@@ -78,7 +96,7 @@ export default function EngineTest() {
           <IconFiles /> {files.length ? `${files.length}개 선택됨 (${totalSize}) · 다시 고르기` : "파일 고르기"}
         </button>
         <button className="btn btn-primary btn-block" onClick={run} disabled={!files.length || busy || server.state !== "ok"}>
-          {phase === "uploading" ? "올리는 중…" : phase === "building" ? "변환 중…" : "시험 빌드 시작"}
+          {phase === "uploading" ? "올리는 중…" : phase === "building" ? "변환 중…" : phase === "saving" ? "보관함에 담는 중…" : "시험 빌드 시작"}
         </button>
         {msg && <p className="notice warn"><IconAlert /> {msg}</p>}
       </section>
@@ -93,7 +111,7 @@ export default function EngineTest() {
         </section>
       )}
 
-      {job?.files?.length > 0 && (phase === "done" || phase === "failed" || phase === "downloaded") && (
+      {job?.files?.length > 0 && (phase === "saved" || phase === "failed") && (
         <section className="card stack-sm">
           <h2 className="h2">파일별 결과</h2>
           <ul className="list">
@@ -112,12 +130,13 @@ export default function EngineTest() {
               </li>
             ))}
           </ul>
-          {phase === "done" && (
-            <a className="btn btn-primary btn-block" href={downloadUrl(packId)} onClick={() => setTimeout(() => setPhase("downloaded"), 500)}>
-              결과 ZIP 내려받기
-            </a>
+          {phase === "saved" && rec && (
+            <>
+              {rec.savedAt && <p className="notice"><IconAlert /> 폰 안 '내 보관함'에 담았어요 ({fmt(rec.size)}). 서버의 원본·결과는 지워졌어요.</p>}
+              <button className="btn btn-primary btn-block" onClick={() => saveZipToDevice(rec)}>ZIP을 폰 파일로 저장</button>
+              {rec.savedAt && <Link className="btn btn-ghost btn-block" href="/home?tab=recent">내 보관함 보기</Link>}
+            </>
           )}
-          {phase === "downloaded" && <p className="notice"><IconAlert /> 내려받기를 시작했어요. 서버의 원본·결과는 지워졌어요.</p>}
         </section>
       )}
     </div>
