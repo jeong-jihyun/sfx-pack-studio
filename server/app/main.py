@@ -166,6 +166,8 @@ class PackCreate(BaseModel):
     createPreviewMp3: bool = True
     fadeInMs: int = Field(default=0, ge=0, le=5000)
     fadeOutMs: int = Field(default=0, ge=0, le=5000)
+    sampleRate: int = 44100
+    mp3Copies: bool = False
 
 
 @app.exception_handler(HTTPException)
@@ -201,6 +203,8 @@ def health():
 def create_pack(body: PackCreate):
     if NAME_BAD.search(body.name):
         err(400, "VALIDATION_ERROR", "팩 이름에 / \\ 같은 글자는 쓸 수 없어요.", field="name")
+    if body.sampleRate not in settings()["allowed_sample_rates"]:
+        err(400, "VALIDATION_ERROR", "지원하지 않는 샘플레이트예요.", field="sampleRate")
     pid = "pack_" + uuid.uuid4().hex[:12]
     token = secrets.token_urlsafe(24)
     (ROOT / pid / "in").mkdir(parents=True)
@@ -370,8 +374,8 @@ def _probe_ok(path):
 
 
 def _build(p, job):
-    st = settings()
     opt = p["settings"]
+    st = {**settings(), "sample_rate": opt.get("sampleRate", 44100)}  # 고른 샘플레이트로 변환
     out = ROOT / p["id"] / "out"
     shutil.rmtree(out, ignore_errors=True)
     wav_dir = out / "wav"
@@ -451,6 +455,11 @@ def _build(p, job):
         set_step(job, "PREVIEW_MP3", "DONE")
     else:
         set_step(job, "PREVIEW_MP3", "SKIPPED")
+    if opt.get("mp3Copies"):  # 판매처가 MP3도 받는 경우를 위한 사본 (WAV는 그대로)
+        mp3_dir = out / "mp3"
+        mp3_dir.mkdir()
+        for r in rows:
+            core.to_mp3(r["dst"], mp3_dir / r["dst"].with_suffix(".mp3").name, st)
     job["progress"] = 85
 
     # 8) 메타데이터 (CSV·설명·태그) + ZIP
@@ -472,6 +481,8 @@ def _build(p, job):
     with zipfile.ZipFile(zpath) as z:  # ZIP 안에 빠진 파일이 없는지 확인
         names = set(z.namelist())
     missing = [r["dst"].name for r in rows if f"wav/{r['dst'].name}" not in names]
+    if opt.get("mp3Copies"):
+        missing += [r["dst"].with_suffix(".mp3").name for r in rows if f"mp3/{r['dst'].with_suffix('.mp3').name}" not in names]
     if missing:
         raise RuntimeError(f"ZIP에 빠진 파일이 있어요: {', '.join(missing)}")
     p["zip"] = str(zpath)

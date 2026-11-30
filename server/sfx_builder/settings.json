@@ -17,5 +17,11 @@
   "fade_max_ms": 1000,
   "_ops_notice": "운영 값: 정리 주기(초), 작업 기록 보관(초).",
   "sweep_seconds": 300,
-  "state_ttl_seconds": 3600
+  "state_ttl_seconds": 3600,
+  "_format_notice": "출력 형식 선택지(예시 값). 판매처 규격을 확인하세요.",
+  "allowed_sample_rates": [
+    44100,
+    48000
+  ],
+  "mp3_bitrate": "320k"
 }

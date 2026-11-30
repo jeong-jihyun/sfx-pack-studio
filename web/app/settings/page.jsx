@@ -124,8 +124,22 @@ export default function SettingsPage() {
 
       <section className="card stack-sm">
         <h2 className="h2">출력 규격</h2>
+        <div className="field">
+          <span className="field-label">판매용 WAV (16비트) 샘플레이트</span>
+          <div className="chips" role="radiogroup" aria-label="샘플레이트">
+            {audioCfg.sample_rates.map((hz) => (
+              <button key={hz} type="button" role="radio" aria-checked={v.options.sampleRate === hz}
+                className={`chip chip-btn-plain ${v.options.sampleRate === hz ? "chip-on" : ""}`}
+                onClick={() => setV({ ...v, options: { ...v.options, sampleRate: hz } })}>{(hz / 1000).toFixed(1)}kHz</button>
+            ))}
+          </div>
+        </div>
         <ul className="list">
-          <li className="list-row"><div className="list-main"><div className="list-title">판매용 파일</div><div className="list-sub">WAV · 16비트 · 44.1kHz</div></div><span className="badge">고정</span></li>
+          <li className="list-row">
+            <div className="list-main"><div className="list-title">MP3 사본도 만들기</div><div className="list-sub">파일마다 320kbps MP3를 ZIP의 mp3 폴더에 함께 넣어요</div></div>
+            <button type="button" role="switch" aria-checked={v.options.mp3Copies} aria-label="MP3 사본도 만들기"
+              className={`switch ${v.options.mp3Copies ? "on" : ""}`} onClick={() => setV({ ...v, options: { ...v.options, mp3Copies: !v.options.mp3Copies } })}><span /></button>
+          </li>
           <li className="list-row"><div className="list-main"><div className="list-title">미리듣기</div><div className="list-sub">MP3 · 팩 전체를 이어 붙여 최대 30초</div></div><span className="badge">{v.options.createPreviewMp3 ? "만듦" : "안 만듦"}</span></li>
         </ul>
         <p className="caption" style={{ margin: 0 }}>예시 값이에요. 판매처(AudioJungle·Pond5 등) 최신 규격을 확인해 주세요.</p>

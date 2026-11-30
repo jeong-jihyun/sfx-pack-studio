@@ -187,3 +187,12 @@ def test_empty_build_rejected():
     pid, h = new_pack()
     assert c.post(f"/api/v1/packs/{pid}/build", headers=h).status_code == 400
     c.delete(f"/api/v1/packs/{pid}", headers=h)
+
+
+def test_sample_rate_and_mp3_copies():
+    assert c.post("/api/v1/packs", json={"name": "a", "theme": "b", "prefix": "ok", "sampleRate": 22050}).status_code == 400
+    pid, h = new_pack(sampleRate=48000, mp3Copies=True)
+    j = build(pid, h, [("files", ("Door Open.mp3", audio(), "audio/mpeg"))])
+    assert [f for f in j["files"] if f.get("file")][0]["rate"] == 48000
+    names = zipfile.ZipFile(io.BytesIO(c.get(f"/api/v1/packs/{pid}/download", headers=h).content)).namelist()
+    assert "wav/doors_01_door_open.wav" in names and "mp3/doors_01_door_open.mp3" in names

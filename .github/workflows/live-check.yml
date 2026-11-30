@@ -1,0 +1,33 @@
+# 실제 배포 서버(Render) 전체 흐름 점검 — 결과를 e2e-results 브랜치에 남긴다
+name: live-check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["server/**", ".github/workflows/live-check.yml"]
+permissions:
+  contents: write
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg 설치
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Render 재배포가 끝나기를 기다림
+        run: sleep 180
+      - name: 실제 서버 점검
+        id: run
+        continue-on-error: true
+        run: python3 server/e2e/live_check.py https://sfx-pack-studio-api.onrender.com | tee result.md
+      - name: 결과를 e2e-results 브랜치에 저장
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git fetch origin e2e-results || true
+          git checkout -B e2e-results
+          mkdir -p results && cp result.md "results/live-$(date -u +%Y%m%d-%H%M%S).md" && cp result.md results/latest.md
+          git add results && git commit -m "실제 서버 점검 결과 ${GITHUB_SHA::7}" && git push -f origin e2e-results
+      - name: 실패 표시
+        if: steps.run.outcome == 'failure'
+        run: exit 1

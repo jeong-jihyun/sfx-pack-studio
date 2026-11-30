@@ -169,6 +169,14 @@ def warn_text(text):
     return [f"금지/과장 표현 주의: '{b}'" for b in BANNED if b in low]
 
 
+def to_mp3(src, dst, st):
+    """판매용 MP3 사본 (비트레이트는 settings.json mp3_bitrate)."""
+    r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-c:a", "libmp3lame", "-b:a", st["mp3_bitrate"], str(dst)],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"MP3 변환 실패 {Path(src).name}: {r.stderr.strip()[:200]}")
+
+
 def make_demo(pack_wav_dir, demo_path, st=None):
     need_ffmpeg()
     st = st or load_settings()

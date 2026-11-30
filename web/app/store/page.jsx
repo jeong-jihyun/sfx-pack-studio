@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { listPacks, updatePackMeta } from "../../lib/vault";
+import { unzipSync } from "fflate";
+import { listPacks, updatePackMeta, deletePack, saveZipToDevice, fmt } from "../../lib/vault";
 import { IconAlert, IconStore } from "../../components/Icons";
 
 // UI-06 판매 자료 (F-10) — CSV 미리보기·내보내기, 상품 설명 초안, 태그. 마켓 업로드는 직접(F-12 제외).
@@ -34,6 +35,8 @@ export default function StorePage() {
   const [newTag, setNewTag] = useState("");
   const [copied, setCopied] = useState("");
   const [saved, setSaved] = useState(true);
+  const [contents, setContents] = useState(null);
+  const [confirmDel, setConfirmDel] = useState(false);
 
   useEffect(() => {
     listPacks().then((all) => {
@@ -45,6 +48,15 @@ export default function StorePage() {
 
   function pick(p) {
     setSel(p);
+    setConfirmDel(false);
+    setContents(null);
+    p.zip?.arrayBuffer().then((ab) => {
+      try {
+        const all = Object.keys(unzipSync(new Uint8Array(ab)));
+        setContents({ wav: all.filter((n) => n.startsWith("wav/")).length, mp3: all.filter((n) => n.startsWith("mp3/")).length,
+          csv: all.includes("list.csv"), desc: all.includes("description.txt"), demo: all.includes("demo.mp3") });
+      } catch { setContents(null); }
+    });
     setDesc(p.meta.description || "");
     setTags(p.meta.tags || []);
     setSaved(true);
@@ -69,7 +81,7 @@ export default function StorePage() {
   }
 
   if (packs === undefined) return <p className="muted">불러오는 중…</p>;
-  if (!packs.length) {
+  if (!packs.length || !sel) {
     return (
       <section className="card empty">
         <div className="empty-icon"><IconStore /></div>
@@ -93,6 +105,23 @@ export default function StorePage() {
           </select>
         </label>
       )}
+
+      <section className="card stack-sm">
+        <div className="row"><h2 className="h2">판매용 ZIP</h2><span className="badge">{fmt(sel.zip?.size || 0)}</span></div>
+        {contents && (
+          <p className="muted" style={{ margin: 0 }}>
+            WAV {contents.wav}개{contents.mp3 ? ` · MP3 ${contents.mp3}개` : ""}{contents.csv ? " · 목록 CSV" : ""}{contents.desc ? " · 설명" : ""}{contents.demo ? " · 미리듣기 MP3" : ""}
+          </p>
+        )}
+        <button className="btn btn-white btn-outline btn-block" onClick={() => saveZipToDevice(sel)}>ZIP을 폰 파일로 저장</button>
+        <button className={`btn btn-ghost btn-block ${confirmDel ? "text-danger" : ""}`} onClick={async () => {
+          if (!confirmDel) { setConfirmDel(true); setTimeout(() => setConfirmDel(false), 4000); return; }
+          await deletePack(sel.id);
+          const rest = packs.filter((p) => p.id !== sel.id);
+          setPacks(rest);
+          if (rest[0]) pick(rest[0]); else setSel(null);
+        }}>{confirmDel ? "정말 지울까요? 한 번 더 누르면 보관함에서 지워져요" : "이 팩을 보관함에서 지우기"}</button>
+      </section>
 
       <section className="card stack-sm">
         <div className="row"><h2 className="h2">목록 CSV</h2><span className="badge">{rows.length}개 파일</span></div>

@@ -42,13 +42,15 @@
 - 서버가 재시작돼 올린 파일이 사라지면(`FILES_LOST`) 화면이 폰에 남은 파일로 **한 번 자동 재빌드**
 - 5분마다 정기 정리(1시간 지난 팩·기록 없는 임시 폴더 삭제), 받은 즉시 삭제는 그대로
 - 팩마다 **받기 열쇠**(`X-Pack-Token`) 발급, 열쇠 없이는 조회·내려받기 불가
+- 출력 형식: 샘플레이트 44.1/48kHz 선택, MP3 사본(320kbps, ZIP의 mp3 폴더) / 스토어에서 판매용 ZIP 내용 확인·저장·삭제
+- 실제 서버 점검: `.github/workflows/live-check.yml`이 서버 코드가 바뀔 때마다 실제 Render 서버로 전체 흐름을 돌리고 결과를 `e2e-results` 브랜치 `results/latest.md`에 남김
 - 결과 화면: 파일마다 원본(전)·결과(후) 파형과 재생 비교, 샘플레이트·비트·채널 표시, 실패 원인과 해결 방법, 실패 파일 빼고 다시 빌드
 
 ## 설정 값 (숫자는 여기서만 바꿈)
 - 변환 규격·서버 제한: `server/sfx_builder/settings.json`
 - 화면의 파일 제한: `web/config/upload.json` (서버 값과 같게)
 - 폰 보관함 용량: `web/config/vault.json`
-- 페이드 선택지: `web/config/audio.json`
+- 페이드·샘플레이트 선택지: `web/config/audio.json`
 
 ## 한계 (솔직하게)
 - 무료 서버라 15분 쉬면 잠들고, 깨우는 데 30초~1분 걸립니다.

@@ -13,6 +13,8 @@ export const DEFAULT_OPTIONS = {
   createPreviewMp3: true,
   fadeInMs: 0,
   fadeOutMs: 0,
+  sampleRate: 44100,
+  mp3Copies: false,
 };
 
 export async function getDraft() {
