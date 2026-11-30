@@ -84,12 +84,15 @@ def test_full_flow_zip_and_delete_after_download():
     assert j["status"] == "DONE" and j["progress"] == 100
     assert [f for f in j["files"] if f["status"] == "FAILED"][0]["code"] == "BROKEN_AUDIO"
     ok = [f for f in j["files"] if f.get("file")][0]
-    assert ok["rate"] == 44100 and ok["bits"] == 16
+    assert ok["rate"] == 44100 and ok["bits"] == 16 and ok["channels"] == 2  # 모노 입력도 스테레오로
     row = row_of(pid, h)
     assert row["file"] == "doors_01_door_open.wav" and "silence_ratio" in row
+    pv = c.get(f"/api/v1/packs/{pid}/preview", headers=h)
+    assert pv.status_code == 200 and pv.content[:3] in (b"ID3", b"\xff\xfb", b"\xff\xf3")
     r = c.get(f"/api/v1/packs/{pid}/download", headers=h)
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
-    assert {"wav/doors_01_door_open.wav", "list.csv", "description.txt", "demo.mp3"} <= set(names)
+    assert {"wav/doors_01_door_open.wav", "list.csv", "description.txt"} <= set(names)
+    assert "demo.mp3" not in names and not any("preview" in n for n in names)  # 미리듣기는 ZIP에 넣지 않음
     assert not (main.ROOT / pid).exists()  # 받은 즉시 삭제
     assert c.get(f"/api/v1/packs/{pid}", headers=h).status_code == 404
 
@@ -196,3 +199,38 @@ def test_sample_rate_and_mp3_copies():
     assert [f for f in j["files"] if f.get("file")][0]["rate"] == 48000
     names = zipfile.ZipFile(io.BytesIO(c.get(f"/api/v1/packs/{pid}/download", headers=h).content)).namelist()
     assert "wav/doors_01_door_open.wav" in names and "mp3/doors_01_door_open.mp3" in names
+
+
+def _mp3_seconds(data):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "-"], input=data, capture_output=True)
+    return float(r.stdout.strip())
+
+
+def test_preview_has_all_tracks_and_watermark():
+    pid, h = new_pack(normalize=False)
+    c.post(f"/api/v1/packs/{pid}/files", files=[("files", ("a.wav", audio("wav", secs=20, lead=0, tail=0), "audio/wav")),
+                                                ("files", ("b.wav", audio("wav", secs=20, lead=0, tail=0), "audio/wav"))], headers=h)
+    # 워터마크: 다른 높이(1500Hz) 소리 1초
+    wm = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=1500:duration=1", "-f", "wav", "-"], capture_output=True).stdout
+    assert c.post(f"/api/v1/packs/{pid}/watermark", files={"file": ("aj_watermark.wav", wm, "audio/wav")}, headers=h).json()["ok"]
+    assert c.post(f"/api/v1/packs/{pid}/watermark", files={"file": ("x.txt", b"no", "text/plain")}, headers=h).status_code == 400
+    jid = c.post(f"/api/v1/packs/{pid}/build", headers=h).json()["jobId"]
+    for _ in range(120):
+        j = c.get(f"/api/v1/jobs/{jid}", headers=h).json()
+        if j["status"] in ("DONE", "FAILED"):
+            break
+        time.sleep(0.3)
+    assert j["status"] == "DONE", j
+    meta = c.get(f"/api/v1/packs/{pid}/metadata", headers=h).json()
+    assert meta["preview"] == {"made": True, "watermarked": True} and meta["format"]["channels"] == 2
+    data = c.get(f"/api/v1/packs/{pid}/preview", headers=h).content
+    assert _mp3_seconds(data) > 39  # 30초에서 자르지 않고 두 파일(20초+20초)이 모두 들어감
+    # 워터마크 주파수(1500Hz)가 섞였는지: 원본은 440Hz뿐
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", "-", "-t", "2", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], input=data, capture_output=True).stdout
+    vals = struct.unpack("<" + "h" * (len(pcm) // 2), pcm)
+    import cmath, math
+    def power(freq):
+        n = len(vals)
+        return abs(sum(v * cmath.exp(-2j * math.pi * freq * i / 8000) for i, v in enumerate(vals[:4000]))) / n
+    assert power(1500) > power(1000) * 5
+    c.delete(f"/api/v1/packs/{pid}", headers=h)

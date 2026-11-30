@@ -5,8 +5,8 @@ import Link from "next/link";
 import { unzipSync } from "fflate";
 import Steps from "../../components/Steps";
 import Wave from "../../components/Wave";
-import { getDraft, updateDraft, clearDraft } from "../../lib/draft";
-import { createPack, uploadFiles, startBuild, getJob, getMetadata, fetchZip, HELP } from "../../lib/api";
+import { getDraft, updateDraft, clearDraft, getWatermark } from "../../lib/draft";
+import { createPack, uploadFiles, uploadWatermark, startBuild, getJob, getMetadata, fetchPreview, fetchZip, HELP } from "../../lib/api";
 import { savePack, getPack, saveZipToDevice, fmt } from "../../lib/vault";
 import { useServer, ServerBadge } from "../../lib/useServer";
 import { IconAlert, IconArrow, IconPlay, IconBuild, IconPlus } from "../../components/Icons";
@@ -46,8 +46,8 @@ export default function BuildPage() {
       const m = {};
       for (const [n, bytes] of Object.entries(out)) {
         if (n.endsWith(".wav")) m[n.replace(/^wav\//, "")] = new Blob([bytes], { type: "audio/wav" });
-        if (n === "demo.mp3") m.__demo = new Blob([bytes], { type: "audio/mpeg" });
       }
+      if (rec?.demo) m.__demo = rec.demo;
       setWavs(m);
     } catch { /* 미리듣기 없이 결과만 보여 줌 */ }
   }, []);
@@ -65,6 +65,8 @@ export default function BuildPage() {
     const up = await uploadFiles(pack.id, pack.token, files.map((f) => new File([f.blob], f.name, { type: f.type || "application/octet-stream" })));
     if (up.rejected.length) setNote(`서버가 뺀 파일: ${up.rejected.map((r) => `${r.name}(${r.message})`).join(", ")}`);
     if (!up.added.length) throw Object.assign(new Error("올릴 수 있는 오디오 파일이 없어요."), { code: "UNSUPPORTED_MEDIA_TYPE" });
+    const wm = draft.options.createPreviewMp3 ? await getWatermark() : null;
+    if (wm) await uploadWatermark(pack.id, pack.token, wm.blob, wm.name);
     const { jobId } = await startBuild(pack.id, pack.token);
     const next = await updateDraft({ build: { status: "RUNNING", packId: pack.id, token: pack.token, jobId, progress: 0, fileIds: files.map((f) => f.id) } });
     setD(next);
@@ -95,10 +97,11 @@ export default function BuildPage() {
     const cur = await getDraft();
     try {
       const meta = await getMetadata(b.packId, b.token);
+      const preview = meta.preview?.made ? await fetchPreview(b.packId, b.token) : null; // ZIP보다 먼저 받기
       const zipBlob = await fetchZip(b.packId, b.token);
       const build = { status: "DONE", packId: b.packId, progress: 100, meta, steps: finalJob.steps, files: finalJob.files, fileIds: b.fileIds };
       try {
-        const rec = await savePack({ id: b.packId, name: cur.name, theme: cur.theme, prefix: cur.prefix, zipBlob, meta,
+        const rec = await savePack({ id: b.packId, name: cur.name, theme: cur.theme, prefix: cur.prefix, zipBlob, meta, preview,
           files: meta.rows.map((r) => ({ file: r.file, source: r.source, seconds: r.seconds, issues: r.issues })) });
         build.vaultId = rec.id;
       } catch (e) {
@@ -255,6 +258,9 @@ export default function BuildPage() {
                 {playing === "__demo" ? "❚❚ 미리듣기 멈춤" : <><IconPlay /> 팩 미리듣기 MP3 재생</>}
               </button>
             )}
+            {d.build.meta?.preview?.made && (d.build.meta.preview.watermarked
+              ? <p className="notice"><IconAlert /> 미리듣기에 워터마크를 겹쳤어요. 판매처에는 ZIP과 따로 올리세요.</p>
+              : <p className="notice warn"><IconAlert /> 미리듣기에 워터마크가 없어요. AudioJungle에 내려면 팩 설정에서 워터마크를 넣고 다시 빌드하세요.</p>)}
             <p className="caption" style={{ margin: 0 }}>파일마다 &apos;전&apos;(원본)과 &apos;후&apos;(변환 결과)를 들어 비교할 수 있어요.</p>
             <ul className="list">
               {rows.map((r) => {

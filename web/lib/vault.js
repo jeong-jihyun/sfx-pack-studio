@@ -37,16 +37,16 @@ export async function deletePack(id) {
 }
 
 // zipBlob: 서버에서 받은 결과 ZIP, meta: 서버 메타데이터
-export async function savePack({ id, name, theme, prefix, zipBlob, meta, files }) {
+export async function savePack({ id, name, theme, prefix, zipBlob, meta, files, preview }) {
   const used = await usage();
-  if (used + zipBlob.size > QUOTA) {
+  if (used + zipBlob.size + (preview?.size || 0) > QUOTA) {
     const e = new Error(`보관함이 가득 찼어요 (${fmt(used)} / ${fmt(QUOTA)}). 홈의 '최근 팩'에서 오래된 팩을 지운 뒤 다시 보관해 주세요.`);
     e.code = "VAULT_FULL";
     throw e;
   }
   // 미리듣기 MP3는 ZIP 안에서 꺼내 따로 둔다 (바로 재생하려고)
-  let demo = null;
-  try {
+  let demo = preview || null; // 서버가 따로 준 미리듣기(워터마크 포함)
+  if (!demo) try {
     const entries = unzipSync(new Uint8Array(await zipBlob.arrayBuffer()), { filter: (f) => f.name === "demo.mp3" });
     if (entries["demo.mp3"]) demo = new Blob([entries["demo.mp3"]], { type: "audio/mpeg" });
   } catch { /* 미리듣기가 없어도 보관은 한다 */ }
@@ -60,6 +60,17 @@ export async function savePack({ id, name, theme, prefix, zipBlob, meta, files }
 export function fmt(bytes) {
   if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)}MB`;
   return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+}
+
+// 미리듣기 MP3를 폰 '파일'로 저장 (판매처에 따로 올리는 파일)
+export function savePreviewToDevice(rec) {
+  if (!rec?.demo) return;
+  const url = URL.createObjectURL(rec.demo);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${rec.prefix || "sfx"}_preview.mp3`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 // ZIP을 폰 '파일'로 저장

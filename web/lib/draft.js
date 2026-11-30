@@ -71,3 +71,16 @@ export function progressOf(d) {
   const status = buildDone ? "완료" : d.build?.status === "RUNNING" ? "빌드 중" : d.build?.status === "FAILED" ? "빌드 실패" : "작성 중";
   return { steps, next, status };
 }
+
+// 미리듣기 워터마크(예: AudioJungle 공식 워터마크) — 팩이 바뀌어도 계속 쓰도록 따로 보관
+export async function getWatermark() {
+  return (await tx("readonly", (s) => s.get("watermark"))) || null;
+}
+export async function saveWatermark(file) {
+  const rec = { key: "watermark", name: file.name, size: file.size, blob: new Blob([await file.arrayBuffer()], { type: file.type || "audio/wav" }) };
+  await tx("readwrite", (s) => s.put(rec));
+  return rec;
+}
+export async function clearWatermark() {
+  return tx("readwrite", (s) => s.delete("watermark"));
+}

@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { getDraft, updateDraft, DEFAULT_OPTIONS } from "../../lib/draft";
+import { getDraft, updateDraft, DEFAULT_OPTIONS, getWatermark, saveWatermark, clearWatermark } from "../../lib/draft";
+import { fmt } from "../../lib/vault";
 import { IconAlert, IconArrow, IconFiles } from "../../components/Icons";
 import audioCfg from "../../config/audio.json";
 
@@ -37,6 +38,8 @@ export default function SettingsPage() {
   const [fileCount, setFileCount] = useState(0);
   const [prefixTouched, setPrefixTouched] = useState(false);
   const [tried, setTried] = useState(false);
+  const [wm, setWm] = useState(null);
+  const wmInput = useRef(null);
 
   useEffect(() => {
     getDraft().then((d) => {
@@ -50,6 +53,7 @@ export default function SettingsPage() {
       });
       setPrefixTouched(!!d?.prefix);
     });
+    getWatermark().then(setWm);
   }, []);
 
   if (!v) return <p className="muted">불러오는 중…</p>;
@@ -125,7 +129,7 @@ export default function SettingsPage() {
       <section className="card stack-sm">
         <h2 className="h2">출력 규격</h2>
         <div className="field">
-          <span className="field-label">판매용 WAV (16비트) 샘플레이트</span>
+          <span className="field-label">판매용 WAV · 16비트 · 스테레오(고정) · 샘플레이트</span>
           <div className="chips" role="radiogroup" aria-label="샘플레이트">
             {audioCfg.sample_rates.map((hz) => (
               <button key={hz} type="button" role="radio" aria-checked={v.options.sampleRate === hz}
@@ -134,13 +138,14 @@ export default function SettingsPage() {
             ))}
           </div>
         </div>
+        {v.options.sampleRate !== 44100 && <p className="notice warn"><IconAlert /> AudioJungle은 44.1kHz만 받아요. 48kHz는 다른 판매처용으로 쓰세요.</p>}
         <ul className="list">
           <li className="list-row">
             <div className="list-main"><div className="list-title">MP3 사본도 만들기</div><div className="list-sub">파일마다 320kbps MP3를 ZIP의 mp3 폴더에 함께 넣어요</div></div>
             <button type="button" role="switch" aria-checked={v.options.mp3Copies} aria-label="MP3 사본도 만들기"
               className={`switch ${v.options.mp3Copies ? "on" : ""}`} onClick={() => setV({ ...v, options: { ...v.options, mp3Copies: !v.options.mp3Copies } })}><span /></button>
           </li>
-          <li className="list-row"><div className="list-main"><div className="list-title">미리듣기</div><div className="list-sub">MP3 · 팩 전체를 이어 붙여 최대 30초</div></div><span className="badge">{v.options.createPreviewMp3 ? "만듦" : "안 만듦"}</span></li>
+          <li className="list-row"><div className="list-main"><div className="list-title">미리듣기</div><div className="list-sub">MP3 128kbps · 모든 파일을 끝까지 이어 붙임 · ZIP과 따로</div></div><span className="badge">{v.options.createPreviewMp3 ? "만듦" : "안 만듦"}</span></li>
         </ul>
         <p className="caption" style={{ margin: 0 }}>예시 값이에요. 판매처(AudioJungle·Pond5 등) 최신 규격을 확인해 주세요.</p>
       </section>
@@ -174,6 +179,21 @@ export default function SettingsPage() {
             </div>
           </div>
         ))}
+      </section>
+
+      <section className="card stack-sm">
+        <h2 className="h2">미리듣기 워터마크</h2>
+        <p className="muted" style={{ margin: 0 }}>AudioJungle은 2초보다 긴 소리의 미리듣기에 공식 워터마크를 겹쳐야 해요. 판매자 도움말에서 받은 워터마크 WAV를 한 번 넣어 두면 계속 써요.</p>
+        <a className="caption" href="https://help.author.envato.com/hc/en-us/articles/360000471886" target="_blank" rel="noreferrer" style={{ color: "var(--primary)" }}>워터마크 받는 곳(Envato 판매자 도움말) ↗</a>
+        <input ref={wmInput} type="file" hidden accept="audio/*,.wav,.mp3"
+          onChange={async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) setWm(await saveWatermark(f)); }} />
+        {wm ? (
+          <div className="row">
+            <span className="badge badge-ok ellipsis">✓ {wm.name} · {fmt(wm.size)}</span>
+            <button type="button" className="chip-btn" onClick={async () => { await clearWatermark(); setWm(null); }}>빼기</button>
+          </div>
+        ) : <p className="notice warn" style={{ margin: 0 }}><IconAlert /> 워터마크가 없으면 미리듣기를 AudioJungle에 낼 수 없어요.</p>}
+        <button type="button" className="btn btn-white btn-outline btn-block" onClick={() => wmInput.current.click()}>{wm ? "워터마크 바꾸기" : "워터마크 파일 넣기"}</button>
       </section>
 
       <section className="card stack-sm">

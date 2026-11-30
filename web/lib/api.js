@@ -39,6 +39,18 @@ export const startBuild = (packId, token) => call(`/api/v1/packs/${packId}/build
 export const getJob = (jobId, token) => call(`/api/v1/jobs/${jobId}`, h(token), 30000);
 export const getMetadata = (packId, token) => call(`/api/v1/packs/${packId}/metadata`, h(token));
 
+export const uploadWatermark = (packId, token, blob, name) => {
+  const fd = new FormData();
+  fd.append("file", blob, name);
+  return call(`/api/v1/packs/${packId}/watermark`, { method: "POST", body: fd, ...h(token) });
+};
+
+// 판매처에 따로 올리는 미리듣기 MP3 (ZIP을 받기 전에 받아야 한다)
+export async function fetchPreview(packId, token) {
+  const r = await fetch(`${API_URL}/api/v1/packs/${packId}/preview`, h(token));
+  return r.ok ? r.blob() : null;
+}
+
 // ZIP을 받아 온다 (받는 순간 서버의 원본·결과는 지워진다)
 export async function fetchZip(packId, token) {
   const r = await fetch(`${API_URL}/api/v1/packs/${packId}/download`, h(token));

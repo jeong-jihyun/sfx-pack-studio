@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { unzipSync } from "fflate";
-import { listPacks, updatePackMeta, deletePack, saveZipToDevice, fmt } from "../../lib/vault";
+import { listPacks, updatePackMeta, deletePack, saveZipToDevice, savePreviewToDevice, fmt } from "../../lib/vault";
 import { IconAlert, IconStore } from "../../components/Icons";
 
 // UI-06 판매 자료 (F-10) — CSV 미리보기·내보내기, 상품 설명 초안, 태그. 마켓 업로드는 직접(F-12 제외).
@@ -110,10 +110,16 @@ export default function StorePage() {
         <div className="row"><h2 className="h2">판매용 ZIP</h2><span className="badge">{fmt(sel.zip?.size || 0)}</span></div>
         {contents && (
           <p className="muted" style={{ margin: 0 }}>
-            WAV {contents.wav}개{contents.mp3 ? ` · MP3 ${contents.mp3}개` : ""}{contents.csv ? " · 목록 CSV" : ""}{contents.desc ? " · 설명" : ""}{contents.demo ? " · 미리듣기 MP3" : ""}
+            WAV {contents.wav}개{contents.mp3 ? ` · MP3 ${contents.mp3}개` : ""}{contents.csv ? " · 목록 CSV" : ""}{contents.desc ? " · 설명" : ""}
           </p>
         )}
         <button className="btn btn-white btn-outline btn-block" onClick={() => saveZipToDevice(sel)}>ZIP을 폰 파일로 저장</button>
+        {sel.demo && (
+          <>
+            <p className="caption" style={{ margin: 0 }}>미리듣기 MP3는 ZIP에 넣지 않고 판매처에 따로 올려요.{sel.meta?.preview?.watermarked ? " (워터마크 포함)" : " (워터마크 없음)"}</p>
+            <button className="btn btn-white btn-outline btn-block" onClick={() => savePreviewToDevice(sel)}>미리듣기 MP3 저장</button>
+          </>
+        )}
         <button className={`btn btn-ghost btn-block ${confirmDel ? "text-danger" : ""}`} onClick={async () => {
           if (!confirmDel) { setConfirmDel(true); setTimeout(() => setConfirmDel(false), 4000); return; }
           await deletePack(sel.id);

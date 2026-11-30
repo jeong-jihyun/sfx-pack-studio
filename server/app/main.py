@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import traceback
 import uuid
 import zipfile
 from contextlib import asynccontextmanager
@@ -276,6 +277,38 @@ def remove_file(pid: str, fid: str, x_pack_token: str = Header(None)):
     return pack_view(p)
 
 
+@app.post("/api/v1/packs/{pid}/watermark")
+async def upload_watermark(pid: str, file: UploadFile = File(...), x_pack_token: str = Header(None)):
+    """미리듣기에 겹칠 워터마크(예: AudioJungle 공식 워터마크). 사용자가 받아서 올린다."""
+    p = load_pack(pid, x_pack_token)
+    require_files(p)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in core.AUDIO_EXT:
+        err(400, "UNSUPPORTED_MEDIA_TYPE", "워터마크는 오디오 파일이어야 해요.")
+    data = await file.read(settings()["watermark_max_mb"] * 1024 * 1024 + 1)
+    if len(data) > settings()["watermark_max_mb"] * 1024 * 1024:
+        err(400, "FILE_TOO_LARGE", f"워터마크는 {settings()['watermark_max_mb']}MB까지예요.")
+    dst = ROOT / pid / f"watermark{ext}"
+    dst.write_bytes(data)
+    if not _probe_ok(dst):
+        dst.unlink(missing_ok=True)
+        err(400, "BROKEN_AUDIO", "워터마크 파일을 오디오로 읽을 수 없어요.")
+    p["watermark"] = str(dst)
+    save_pack(p)
+    return {"ok": True, "name": Path(file.filename).name}
+
+
+@app.get("/api/v1/packs/{pid}/preview")
+def download_preview(pid: str, x_pack_token: str = Header(None)):
+    """판매처에 따로 올리는 미리듣기 MP3 (ZIP에는 넣지 않음). ZIP을 받기 전에 받아야 한다."""
+    p = load_pack(pid, x_pack_token)
+    require_files(p)
+    path = ROOT / pid / "preview.mp3"
+    if p["status"] != "DONE" or not path.exists():
+        err(409, "NOT_READY", "미리듣기가 아직 없어요.")
+    return FileResponse(path, media_type="audio/mpeg", filename=f"{p['settings']['prefix']}_preview.mp3")
+
+
 @app.post("/api/v1/packs/{pid}/build", status_code=202)
 def start_build(pid: str, x_pack_token: str = Header(None)):
     p = load_pack(pid, x_pack_token)
@@ -356,6 +389,8 @@ def run_build(pid, jid):
             _build(p, job)
             job["status"], p["status"] = "DONE", "DONE"
         except Exception as e:  # 실패해도 원본은 그대로 둔다
+            print(f"[빌드 실패] {pid} {job['jobId']} 옵션={p['settings']}", flush=True)
+            traceback.print_exc()  # 서버 기록(Render 로그)에 원인 남김
             job["status"], p["status"] = "FAILED", "FAILED"
             job["errors"].append({"code": "AUDIO_PROCESSING_FAILED", "message": str(e)[:300]})
             for s in job["steps"]:
@@ -417,6 +452,7 @@ def _build(p, job):
                                     fade_in_ms=opt.get("fadeInMs", 0), fade_out_ms=opt.get("fadeOutMs", 0))
             rows.append({"f": f, "dst": dst, "trim_skipped": res["trim_skipped"]})
         except RuntimeError as e:
+            print(f"[변환 실패] {f['original']}: {e}", flush=True)
             job["files"].append({"source": f["original"], "status": "FAILED", "step": "CONVERT_WAV", "code": "CONVERT_FAILED", "message": str(e)[:200]})
         job["progress"] = 10 + int(50 * i / len(good))
     for s in job["steps"]:
@@ -451,7 +487,7 @@ def _build(p, job):
     if opt["createPreviewMp3"]:
         set_step(job, "PREVIEW_MP3", "RUNNING")
         save_job(job)
-        core.make_demo(wav_dir, out / "demo.mp3", st)
+        core.make_preview([r["dst"] for r in rows], ROOT / p["id"] / "preview.mp3", st, p.get("watermark"))
         set_step(job, "PREVIEW_MP3", "DONE")
     else:
         set_step(job, "PREVIEW_MP3", "SKIPPED")
@@ -472,7 +508,9 @@ def _build(p, job):
     text, warns = core.description_draft(opt["theme"], table)
     (out / "description.txt").write_text(text, encoding="utf-8")
     tags = sorted({t for r in table for t in r["tag_candidates"].split(", ") if t})
-    p["metadata"] = {"csvColumns": list(table[0].keys()), "rows": table, "description": text, "tags": tags, "warnings": warns}
+    p["metadata"] = {"csvColumns": list(table[0].keys()), "rows": table, "description": text, "tags": tags, "warnings": warns,
+                     "preview": {"made": bool(opt["createPreviewMp3"]), "watermarked": bool(p.get("watermark")) and bool(opt["createPreviewMp3"])},
+                     "format": {"sampleRate": st["sample_rate"], "bits": 16, "channels": st.get("channels", 2)}}
     zpath = ROOT / p["id"] / f"{opt['prefix']}_pack.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(out.rglob("*")):

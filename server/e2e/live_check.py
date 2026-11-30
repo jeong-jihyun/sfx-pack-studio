@@ -71,61 +71,69 @@ def build(opts, files):
     return p["id"], h, j
 
 
-# 1) 서버 깨우기
-t0 = time.time()
-health = None
-for _ in range(30):
-    try:
-        s, health = req("GET", "/api/v1/health")
-        if s == 200:
-            break
-    except Exception:
-        time.sleep(5)
-check("서버 응답", health is not None, f"{round(time.time() - t0)}초")
-check("ffmpeg 설치", health and health["ffmpeg"]["installed"])
-check("상태 저장소 Redis 연결", health and health["stateStore"] == {"kind": "redis", "ok": True}, health and health.get("stateStore"))
+try:
+    # 1) 서버 깨우기
+    t0 = time.time()
+    health = None
+    for _ in range(30):
+        try:
+            s, health = req("GET", "/api/v1/health")
+            if s == 200:
+                break
+        except Exception:
+            time.sleep(5)
+    check("서버 응답", health is not None, f"{round(time.time() - t0)}초")
+    check("ffmpeg 설치", health and health["ffmpeg"]["installed"])
+    check("상태 저장소 Redis 연결", health and health["stateStore"] == {"kind": "redis", "ok": True}, health and health.get("stateStore"))
 
-# 2) 열쇠 없이 접근 차단
-s, p = req("POST", "/api/v1/packs", {"name": "Key", "theme": "T", "prefix": "key"})
-s1, _ = req("GET", f"/api/v1/packs/{p['id']}")
-s2, _ = req("GET", f"/api/v1/packs/{p['id']}/download", headers={"X-Pack-Token": "wrong"})
-check("열쇠 없거나 틀리면 403", s1 == 403 and s2 == 403, f"{s1}, {s2}")
-req("DELETE", f"/api/v1/packs/{p['id']}", headers={"X-Pack-Token": p["token"]})
+    # 2) 열쇠 없이 접근 차단
+    s, p = req("POST", "/api/v1/packs", {"name": "Key", "theme": "T", "prefix": "key"})
+    s1, _ = req("GET", f"/api/v1/packs/{p['id']}")
+    s2, _ = req("GET", f"/api/v1/packs/{p['id']}/download", headers={"X-Pack-Token": "wrong"})
+    check("열쇠 없거나 틀리면 403", s1 == 403 and s2 == 403, f"{s1}, {s2}")
+    req("DELETE", f"/api/v1/packs/{p['id']}", headers={"X-Pack-Token": p["token"]})
 
-# 3) 전체 흐름: 정상 MP3 + 정상 WAV + 깨진 파일, 48kHz, MP3 사본, 페이드
-pid, h, j = build({"sampleRate": 48000, "mp3Copies": True, "fadeInMs": 10, "fadeOutMs": 50},
-                  [("Door Open.mp3", audio("mp3")), ("Click.wav", audio("wav")), ("broken.wav", b"not audio")])
-check("빌드 완료", j["status"] == "DONE", j["status"])
-ok_files = [f for f in j["files"] if f.get("file")]
-bad = [f for f in j["files"] if f["status"] == "FAILED"]
-check("정상 파일 2개 변환", len(ok_files) == 2, [f["file"] for f in ok_files])
-check("깨진 파일 걸러냄(BROKEN_AUDIO)", len(bad) == 1 and bad[0]["code"] == "BROKEN_AUDIO", bad)
-check("48kHz·16비트", all(f["rate"] == 48000 and f["bits"] == 16 for f in ok_files))
-s, meta = req("GET", f"/api/v1/packs/{pid}/metadata", headers=h)
-check("CSV·설명·태그 생성", s == 200 and meta["rows"] and meta["description"] and meta["tags"], f"태그 {meta.get('tags')}")
-check("앞뒤 무음 제거", all(r["lead_silence"] < 0.05 and r["tail_silence"] < 0.05 for r in meta["rows"]),
-      [(r["lead_silence"], r["tail_silence"]) for r in meta["rows"]])
-s, z = req("GET", f"/api/v1/packs/{pid}/download", headers=h, raw=True)
-names = set(zipfile.ZipFile(io.BytesIO(z)).namelist()) if s == 200 else set()
-need = {"wav/live_01_door_open.wav", "wav/live_02_click.wav", "mp3/live_01_door_open.mp3", "mp3/live_02_click.mp3",
-        "list.csv", "description.txt", "demo.mp3"}
-check("ZIP 내용 누락 없음", need <= names, sorted(need - names) or f"{len(names)}개")
-time.sleep(2)
-s, _ = req("GET", f"/api/v1/packs/{pid}", headers=h)
-check("받은 뒤 서버에서 즉시 삭제(404)", s == 404, s)
+    # 3) 전체 흐름: 정상 MP3 + 정상 WAV + 깨진 파일, 48kHz, MP3 사본, 페이드
+    pid, h, j = build({"sampleRate": 48000, "mp3Copies": True, "fadeInMs": 10, "fadeOutMs": 50},
+                      [("Door Open.mp3", audio("mp3")), ("Click.wav", audio("wav")), ("broken.wav", b"not audio")])
+    check("빌드 완료", j["status"] == "DONE", j["status"] if j["status"] == "DONE" else j.get("errors"))
+    ok_files = [f for f in j["files"] if f.get("file")]
+    bad = [f for f in j["files"] if f["status"] == "FAILED"]
+    check("정상 파일 2개 변환", len(ok_files) == 2, [f["file"] for f in ok_files])
+    check("깨진 파일 걸러냄(BROKEN_AUDIO)", len(bad) == 1 and bad[0]["code"] == "BROKEN_AUDIO", bad)
+    check("48kHz·16비트·스테레오", all(f["rate"] == 48000 and f["bits"] == 16 and f["channels"] == 2 for f in ok_files))
+    s, meta = req("GET", f"/api/v1/packs/{pid}/metadata", headers=h)
+    check("CSV·설명·태그 생성", s == 200 and meta["rows"] and meta["description"] and meta["tags"], f"태그 {meta.get('tags')}")
+    check("앞뒤 무음 제거", all(r["lead_silence"] < 0.05 and r["tail_silence"] < 0.05 for r in meta["rows"]),
+          [(r["lead_silence"], r["tail_silence"]) for r in meta["rows"]])
+    s, pv = req("GET", f"/api/v1/packs/{pid}/preview", headers=h, raw=True)
+    check("미리듣기 MP3 따로 받기", s == 200 and len(pv) > 1000, f"{s}, {len(pv) if isinstance(pv, bytes) else pv}")
+    s, z = req("GET", f"/api/v1/packs/{pid}/download", headers=h, raw=True)
+    names = set(zipfile.ZipFile(io.BytesIO(z)).namelist()) if s == 200 else set()
+    need = {"wav/live_01_door_open.wav", "wav/live_02_click.wav", "mp3/live_01_door_open.mp3", "mp3/live_02_click.mp3",
+            "list.csv", "description.txt"}
+    check("ZIP 내용 누락 없음", need <= names, sorted(need - names) or f"{len(names)}개")
+    check("미리듣기는 ZIP에 없음", not any("demo" in n or "preview" in n for n in names), sorted(names))
+    time.sleep(2)
+    s, _ = req("GET", f"/api/v1/packs/{pid}", headers=h)
+    check("받은 뒤 서버에서 즉시 삭제(404)", s == 404, s)
 
-# 4) 앞 무음만 제거 → 뒤 무음은 남아야 함
-pid, h, j = build({"removeLeadingSilence": True, "removeTrailingSilence": False, "normalize": False},
-                  [("a.wav", audio("wav"))])
-s, meta = req("GET", f"/api/v1/packs/{pid}/metadata", headers=h)
-r = meta["rows"][0]
-check("앞만 제거 시 뒤 무음 유지", r["lead_silence"] < 0.05 and r["tail_silence"] > 0.3, (r["lead_silence"], r["tail_silence"]))
-req("DELETE", f"/api/v1/packs/{pid}", headers=h)
+    # 4) 앞 무음만 제거 → 뒤 무음은 남아야 함
+    pid, h, j = build({"removeLeadingSilence": True, "removeTrailingSilence": False, "normalize": False},
+                      [("a.wav", audio("wav"))])
+    check("앞만 제거 빌드 완료", j["status"] == "DONE", j["status"] if j["status"] == "DONE" else j.get("errors"))
+    s, meta = req("GET", f"/api/v1/packs/{pid}/metadata", headers=h)
+    r = meta["rows"][0]
+    check("앞만 제거 시 뒤 무음 유지", r["lead_silence"] < 0.05 and r["tail_silence"] > 0.3, (r["lead_silence"], r["tail_silence"]))
+    req("DELETE", f"/api/v1/packs/{pid}", headers=h)
 
-print(f"# 실제 서버 점검 결과\n\n- 서버: {API}\n- 시각(UTC): {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())}\n")
-print("| 항목 | 결과 | 내용 |\n|---|---|---|")
-for n, r_, d in rows:
-    print(f"| {n} | {r_} | {d.replace('|', '/')} |")
-fails = [r for r in rows if r[1] == "실패"]
-print(f"\n**합계: {len(rows) - len(fails)}/{len(rows)} 통과**")
-sys.exit(1 if fails else 0)
+except Exception as e:  # 중간에 멈춰도 결과표는 남긴다
+    check("점검 중 오류", False, repr(e))
+finally:
+    print(f"# 실제 서버 점검 결과\n\n- 서버: {API}\n- 시각(UTC): {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())}\n")
+    print("| 항목 | 결과 | 내용 |\n|---|---|---|")
+    for n, r_, d in rows:
+        print(f"| {n} | {r_} | {d.replace('|', '/')} |")
+    fails = [r for r in rows if r[1] == "실패"]
+    print(f"\n**합계: {len(rows) - len(fails)}/{len(rows)} 통과**")
+    sys.exit(1 if fails else 0)

@@ -78,10 +78,47 @@ def _ffmpeg(src, dst, parts, st):
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src)]
     if parts:
         cmd += ["-af", ",".join(parts)]
-    cmd += ["-ar", str(st["sample_rate"]), "-c:a", "pcm_s16le", str(dst)]
+    cmd += ["-ar", str(st["sample_rate"]), "-ac", str(st.get("channels", 2)), "-c:a", "pcm_s16le", str(dst)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
+        print(f"[ffmpeg 실패] {' '.join(cmd)}\n{r.stderr.strip()[:1000]}", flush=True)  # 서버 기록에 원인 남김
         raise RuntimeError(f"변환 실패 {Path(src).name}: {r.stderr.strip()[:200]}")
+
+
+def make_preview(wav_files, dst, st, watermark=None):
+    """판매처 제출용 미리듣기 MP3: 모든 파일을 끝까지 이어 붙이고(사이 간격), 워터마크가 있으면 겹친다."""
+    work = Path(dst).with_suffix(".work")
+    work.mkdir(exist_ok=True)
+    try:
+        rate, ch = st["sample_rate"], st.get("channels", 2)
+        gap = work / "gap.wav"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"anullsrc=r={rate}:cl={'stereo' if ch == 2 else 'mono'}",
+                        "-t", str(st["preview_gap_sec"]), "-c:a", "pcm_s16le", str(gap)], check=True, capture_output=True)
+        lst = work / "list.txt"
+        parts = []
+        for i, f in enumerate(wav_files):
+            if i:
+                parts.append(gap)
+            parts.append(Path(f).resolve())
+        lst.write_text("".join(f"file '{p}'\n" for p in parts), encoding="utf-8")
+        joined = work / "joined.wav"
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-t", str(st["preview_max_seconds"]),
+                            "-c:a", "pcm_s16le", str(joined)], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(f"미리듣기 만들기 실패: {r.stderr.strip()[:200]}")
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(joined)]
+        if watermark:
+            # 워터마크는 효과·음높이를 바꾸지 않고 그대로 반복해 겹친다
+            cmd += ["-stream_loop", "-1", "-i", str(watermark), "-filter_complex",
+                    f"[1:a]aresample={rate},aformat=channel_layouts={'stereo' if ch == 2 else 'mono'}[w];[0:a][w]amix=inputs=2:duration=first:normalize=0"]
+        cmd += ["-c:a", "libmp3lame", "-b:a", st["preview_bitrate"], str(dst)]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"[ffmpeg 실패] {' '.join(cmd)}\n{r.stderr.strip()[:1000]}", flush=True)
+            raise RuntimeError(f"미리듣기 만들기 실패: {r.stderr.strip()[:200]}")
+    finally:
+        import shutil as _sh
+        _sh.rmtree(work, ignore_errors=True)
 
 
 def wav_info(path, st=None):

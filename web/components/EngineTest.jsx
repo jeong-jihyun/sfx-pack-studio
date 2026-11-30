@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Steps from "./Steps";
 import Link from "next/link";
-import { health, createPack, uploadFiles, startBuild, getJob, getMetadata, fetchZip } from "../lib/api";
+import { health, createPack, uploadFiles, startBuild, getJob, getMetadata, fetchPreview, fetchZip } from "../lib/api";
 import { savePack, saveZipToDevice, fmt } from "../lib/vault";
 import { IconFiles, IconAlert } from "./Icons";
 
@@ -47,10 +47,11 @@ export default function EngineTest() {
           // 메타데이터 → ZIP 받기(서버 즉시 삭제) → 폰 보관함 저장
           setPhase("saving");
           const meta = await getMetadata(pack.id, pack.token);
+          const preview = await fetchPreview(pack.id, pack.token);
           const zipBlob = await fetchZip(pack.id, pack.token);
           const okFiles = j.files.filter((f) => f.file);
           try {
-            setRec(await savePack({ id: pack.id, name: "엔진 시험 팩", theme: "Test", prefix: "test", zipBlob, meta, files: okFiles }));
+            setRec(await savePack({ id: pack.id, name: "엔진 시험 팩", theme: "Test", prefix: "test", zipBlob, meta, preview, files: okFiles }));
             setPhase("saved");
           } catch (e) {
             setRec({ zip: zipBlob, prefix: "test" });

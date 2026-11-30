@@ -23,5 +23,11 @@
     44100,
     48000
   ],
-  "mp3_bitrate": "320k"
+  "mp3_bitrate": "320k",
+  "channels": 2,
+  "_preview_notice": "미리듣기: 모든 파일을 끝까지 이어 붙이고(사이 간격), 워터마크가 있으면 겹친다. ZIP에는 넣지 않는다.",
+  "preview_bitrate": "128k",
+  "preview_gap_sec": 0.5,
+  "preview_max_seconds": 600,
+  "watermark_max_mb": 5
 }
