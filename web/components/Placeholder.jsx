@@ -1,11 +1,8 @@
-// 아직 만들지 않은 화면의 빈 상태
-export default function Placeholder({ title, desc, emptyTitle, emptyText, icon, cta, stage, children }) {
+// 아직 만들지 않은 화면의 빈 상태 (모든 화면 같은 배치)
+export default function Placeholder({ desc, emptyTitle, emptyText, icon, cta, stage, children }) {
   return (
     <div className="stack">
-      <section>
-        <h1 className="h1">{title}</h1>
-        <p className="muted" style={{ margin: "4px 0 0" }}>{desc}</p>
-      </section>
+      <p className="muted" style={{ margin: 0 }}>{desc}</p>
       <section className="card empty">
         <div className="empty-icon">{icon}</div>
         <h2 className="h2">{emptyTitle}</h2>
