@@ -3,30 +3,11 @@
 import { unzipSync } from "fflate";
 import cfg from "../config/vault.json";
 
-const DB = "soundpack";
-const STORE = "packs";
+import { run } from "./db";
+
 export const QUOTA = cfg.quota_mb * 1024 * 1024;
 export const WARN_RATIO = cfg.warn_ratio;
-
-function open() {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(new Error("이 브라우저에서는 보관함을 쓸 수 없어요. (사생활 보호 모드인지 확인해 주세요)"));
-  });
-}
-
-async function tx(mode, fn) {
-  const db = await open();
-  return new Promise((res, rej) => {
-    const t = db.transaction(STORE, mode);
-    const out = fn(t.objectStore(STORE));
-    t.oncomplete = () => res(out?.result ?? out);
-    t.onerror = () => rej(t.error?.name === "QuotaExceededError"
-      ? new Error("폰 저장 공간이 부족해 보관하지 못했어요.") : new Error("보관함 저장에 실패했어요."));
-  });
-}
+const tx = (mode, fn) => run("packs", mode, fn);
 
 export async function listPacks() {
   const all = await tx("readonly", (s) => s.getAll());

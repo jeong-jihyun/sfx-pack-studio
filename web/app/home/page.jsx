@@ -1,19 +1,24 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import Steps from "../../components/Steps";
 import VaultList from "../../components/VaultList";
+import DraftCard from "../../components/DraftCard";
 import { HeroBars } from "../../components/Waveform";
-import { IconPlus, IconChevron } from "../../components/Icons";
+import { IconChevron } from "../../components/Icons";
 import { listPacks } from "../../lib/vault";
+import { getDraft } from "../../lib/draft";
 
-// UI-01 홈 (시안 4번째 화면 '나의 효과음 팩' 구성) + 폰 안 내 보관함
+// UI-01 홈: 나의 효과음 팩(보라 카드) · 이번 작업 · 작업 순서/내 보관함
 export default function Home() {
   const [tab, setTab] = useState("steps");
   const [packs, setPacks] = useState([]);
+  const [draft, setDraft] = useState(undefined); // undefined = 읽는 중
   const [err, setErr] = useState("");
 
-  const load = useCallback(() => listPacks().then(setPacks).catch((e) => setErr(e.message)), []);
+  const load = useCallback(() => {
+    listPacks().then(setPacks).catch((e) => setErr(e.message));
+    getDraft().then(setDraft).catch((e) => { setDraft(null); setErr(e.message); });
+  }, []);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("tab") === "recent") setTab("recent");
     load();
@@ -28,6 +33,8 @@ export default function Home() {
         <HeroBars />
       </button>
 
+      {draft !== undefined && <DraftCard draft={draft} onChange={load} />}
+
       <div className="seg" role="group" aria-label="홈 보기 선택">
         <button aria-pressed={tab === "steps"} onClick={() => setTab("steps")}>작업 순서</button>
         <button aria-pressed={tab === "recent"} onClick={() => setTab("recent")}>최근 팩 {packs.length ? packs.length : ""}</button>
@@ -36,8 +43,6 @@ export default function Home() {
       <section className="card">
         {tab === "steps" ? <Steps /> : err ? <p className="notice warn">{err}</p> : <VaultList packs={packs} onChange={load} />}
       </section>
-
-      <Link href="/files" className="btn btn-primary btn-block"><IconPlus /> 새 팩 만들기</Link>
     </div>
   );
 }
