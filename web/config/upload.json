@@ -1,0 +1,7 @@
+{
+  "_notice": "파일 고르기 제한. 서버 server/sfx_builder/settings.json 값과 같게 맞춥니다.",
+  "max_files_per_pack": 30,
+  "max_file_mb": 20,
+  "max_total_mb": 150,
+  "extensions": [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aiff", ".aif"]
+}

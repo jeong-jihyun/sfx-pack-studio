@@ -37,7 +37,7 @@ export default function AppShell({ children }) {
         <div className="container">
           <div className="stage-banner" role="note">
             <IconSparkle />
-            <span>개발 3단계 미리보기 · 파일 고르기는 4단계에서 열려요 (엔진 시험은 ⚙ 도움말)</span>
+            <span>개발 4단계 미리보기 · 팩 설정은 5단계에서 열려요 (엔진 시험은 ⚙ 도움말)</span>
           </div>
           {children}
         </div>
