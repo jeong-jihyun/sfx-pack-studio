@@ -122,3 +122,18 @@ main.content { flex: 1; padding-top: var(--s2); padding-bottom: calc(var(--tab-h
 .row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .notice { display: flex; gap: var(--s2); font-size: 12.5px; color: var(--muted); }
 .notice.warn { color: #8a5a14; }
+
+/* 2단계: 진행·상태 표시 */
+.progress { height: 10px; border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
+.progress > span { display: block; height: 100%; background: var(--grad); border-radius: inherit; transition: width .4s ease; }
+.badge-ok { background: #e3f7f3; color: #17806f; }
+.badge-bad { background: #fde8ec; color: #b4324a; }
+.badge-warn { background: #fff3e0; color: #9a5d0f; }
+.num-bad { background: #fde8ec; color: var(--danger); }
+.list-row.is-running .num { background: var(--grad); color: #fff; }
+.list-row.is-running .badge { background: var(--primary); color: #fff; }
+.list-row.is-done .num { background: #e3f7f3; color: #17806f; }
+.list-row.is-done .badge { background: #e3f7f3; color: #17806f; }
+.list-row.is-failed .num, .list-row.is-failed .badge { background: #fde8ec; color: var(--danger); }
+.btn-outline { border: 1.5px solid #d9d2ff; }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -28,14 +28,31 @@ def safe_name(stem, prefix, idx):
     return f"{prefix}_{idx:02d}_{s}.wav"
 
 
-def process_file(src, dst, st):
-    """무음 자르기(앞뒤) + 음량 맞춤 + 16비트 WAV 변환."""
+def process_file(src, dst, st, trim=True, normalize=True):
+    """무음 자르기(앞뒤) + 음량 맞춤 + 16비트 WAV 변환. trim/normalize 로 켜고 끈다.
+
+    소리 전체가 무음 기준보다 작아 다 잘려 버리면, 자르지 않고 다시 만든다.
+    돌려주는 값: {"trim_skipped": True/False}
+    """
+    _run_ffmpeg(src, dst, st, trim, normalize)
+    if trim and wav_info(dst)["seconds"] < 0.01:
+        _run_ffmpeg(src, dst, st, False, normalize)
+        return {"trim_skipped": True}
+    return {"trim_skipped": False}
+
+
+def _run_ffmpeg(src, dst, st, trim, normalize):
     thr = st["silence_threshold_db"]
-    trim = (f"silenceremove=start_periods=1:start_threshold={thr}dB,areverse,"
-            f"silenceremove=start_periods=1:start_threshold={thr}dB,areverse")
-    flt = f"{trim},loudnorm=I={st['target_lufs']}:TP=-1.5:LRA=11"
-    cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-af", flt,
-           "-ar", str(st["sample_rate"]), "-c:a", "pcm_s16le", str(dst)]
+    parts = []
+    if trim:
+        parts.append(f"silenceremove=start_periods=1:start_threshold={thr}dB,areverse,"
+                     f"silenceremove=start_periods=1:start_threshold={thr}dB,areverse")
+    if normalize:
+        parts.append(f"loudnorm=I={st['target_lufs']}:TP=-1.5:LRA=11")
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src)]
+    if parts:
+        cmd += ["-af", ",".join(parts)]
+    cmd += ["-ar", str(st["sample_rate"]), "-c:a", "pcm_s16le", str(dst)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(f"변환 실패 {Path(src).name}: {r.stderr.strip()[:200]}")

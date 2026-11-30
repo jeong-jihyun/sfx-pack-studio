@@ -5,5 +5,10 @@
   "silence_threshold_db": -50,
   "min_peak_db": -30,
   "clip_peak_db": -0.1,
-  "demo_seconds": 30
+  "demo_seconds": 30,
+  "_server_notice": "아래는 변환 서버 제한값입니다(Render 무료 512MB 기준 예시).",
+  "max_files_per_pack": 30,
+  "max_file_mb": 20,
+  "max_total_mb": 150,
+  "abandon_minutes": 60
 }

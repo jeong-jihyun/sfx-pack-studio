@@ -1,0 +1,13 @@
+# Render 블루프린트 — 변환 서버(무료 등급)
+services:
+  - type: web
+    name: sfx-pack-studio-api
+    runtime: docker
+    plan: free
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://sfx-pack-studio.vercel.app
