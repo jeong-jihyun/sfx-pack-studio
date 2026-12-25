@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { IconHome, IconFiles, IconSliders, IconBuild, IconStore, IconGear, IconBack } from "./Icons";
+import { usePathname } from "next/navigation";
+import { IconHome, IconFiles, IconSliders, IconBuild, IconStore, IconGear } from "./Icons";
 
 const TABS = [
   { href: "/home", label: "홈", Icon: IconHome },
@@ -15,19 +15,15 @@ const TITLES = { "/home": "SoundPack", "/files": "원본 파일", "/settings": "
 
 export default function AppShell({ children }) {
   const path = usePathname();
-  const router = useRouter();
 
   // 시작 화면은 탭·헤더 없이 전체 화면
   if (path === "/") return children;
 
-  const isHome = path === "/home";
   return (
     <div className="shell">
       <header className="topbar">
         <div className="container topbar-inner">
-          {isHome ? <span /> : (
-            <button className="icon-btn" aria-label="뒤로" onClick={() => router.back()}><IconBack /></button>
-          )}
+          <span />
           <div className="topbar-title">{TITLES[path] || "SoundPack"}</div>
           <Link href="/help" className="icon-btn" aria-label="설정·도움말"><IconGear /></Link>
         </div>
