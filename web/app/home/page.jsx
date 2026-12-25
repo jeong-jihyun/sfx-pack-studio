@@ -25,7 +25,7 @@ export default function Home() {
   }, [load]);
 
   return (
-    <div className="stack">
+    <div className="stack home-grid">
       <button className="hero" onClick={() => setTab("recent")} aria-label={`나의 효과음 팩 ${packs.length}개, 보관함 보기`}>
         <div className="row"><span className="caption">나의 효과음 팩</span><IconChevron /></div>
         <p className="hero-num">{packs.length}개</p>
@@ -33,14 +33,14 @@ export default function Home() {
         <HeroBars />
       </button>
 
-      {draft !== undefined && <DraftCard draft={draft} onChange={load} />}
+      <div className="home-draft">{draft !== undefined && <DraftCard draft={draft} onChange={load} />}</div>
 
       <div className="seg" role="group" aria-label="홈 보기 선택">
         <button aria-pressed={tab === "steps"} onClick={() => setTab("steps")}>작업 순서</button>
         <button aria-pressed={tab === "recent"} onClick={() => setTab("recent")}>최근 팩 {packs.length ? packs.length : ""}</button>
       </div>
 
-      <section className="card">
+      <section className="card home-list">
         {tab === "steps" ? <Steps /> : err ? <p className="notice warn">{err}</p> : <VaultList packs={packs} onChange={load} />}
       </section>
     </div>

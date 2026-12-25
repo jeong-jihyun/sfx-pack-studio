@@ -1,0 +1,4 @@
+{ "base": "http://localhost:3100",
+  "pages": ["/", "/home", "/files", "/settings", "/build", "/store", "/help"],
+  "sizes": [[390, 844], [884, 1104], [1440, 900]],
+  "outDir": "layout-check" }

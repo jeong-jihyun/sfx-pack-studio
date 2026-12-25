@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Wave from "./Wave";
 import { IconPlay } from "./Icons";
 
@@ -36,7 +37,7 @@ export default function TrimEditor({ file, onSave, onClose }) {
   const len = r2(end - start);
   const whole = start <= 0.001 && end >= dur - 0.001;
 
-  return (
+  return createPortal(
     <div className="sheet-bg" role="dialog" aria-modal="true" aria-labelledby="trim-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet">
         <div className="row">
@@ -84,5 +85,5 @@ export default function TrimEditor({ file, onSave, onClose }) {
         </div>
       </div>
     </div>
-  );
+  , document.body);
 }

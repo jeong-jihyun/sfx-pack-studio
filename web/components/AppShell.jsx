@@ -41,6 +41,7 @@ export default function AppShell({ children }) {
 
       <nav className="tabbar" aria-label="주요 메뉴">
         <div className="container tabbar-inner">
+          <div className="nav-brand" aria-hidden>♪ SoundPack</div>
           {TABS.map(({ href, label, Icon }) => (
             <Link key={href} href={href} className="tab" aria-current={path.startsWith(href) ? "page" : undefined}>
               <Icon /><span>{label}</span>

@@ -1,5 +1,11 @@
 /* 디자인 시스템 v1.1 — 시안 이미지(docs/효과음(SFX) 팩 판매.png) 기준 보라 그라데이션 */
 :root {
+  /* 화면 폭 규칙 (docs/화면-폭-규칙.md) — 폭은 이 변수만 쓴다 */
+  --w-narrow: 560px;   /* 폰·작은 화면 본문, 빈 화면 카드 */
+  --w-mid: 760px;      /* 펼친 폴더블·태블릿 본문 */
+  --w-wide: 1120px;    /* PC 본문 최대 */
+  --rail-w: 88px;      /* 폴더블·태블릿 왼쪽 메뉴 */
+  --side-w: 232px;     /* PC 왼쪽 메뉴 */
   --ink: #1e1b3a;
   --primary: #6a4ff5;
   --primary-2: #8b6cff;
@@ -44,8 +50,7 @@ button { font: inherit; }
 
 .shell { min-height: 100dvh; display: flex; flex-direction: column; }
 .container { width: 100%; margin: 0 auto; padding: 0 var(--s4); }
-@media (min-width: 431px) { .container { max-width: 560px; } }
-@media (min-width: 769px) { .container { max-width: 720px; } }
+@media (min-width: 431px) { .container { max-width: var(--w-narrow); } }
 
 /* 상단: 가운데 제목 + 좌우 아이콘 (시안의 '효과음 만들기' 헤더) */
 .topbar { position: sticky; top: 0; z-index: 10; background: rgba(246, 245, 255, 0.92); backdrop-filter: blur(10px); }
@@ -217,3 +222,40 @@ button.play:disabled { opacity: .4; cursor: not-allowed; }
 .trim-handle { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--primary); border-radius: 2px; pointer-events: none; }
 .trim-time { font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; }
 .range { width: 100%; height: 32px; accent-color: var(--primary); }
+
+/* ───── 반응형: 폴더블·태블릿(768~) = 왼쪽 메뉴, PC(1200~) = 사이드바 + 2단 본문 ───── */
+.nav-brand { display: none; }
+@media (min-width: 768px) {
+  .container { max-width: var(--w-mid); padding: 0 var(--s5); }
+  .shell { padding-left: var(--rail-w); }
+  .tabbar { top: 0; bottom: 0; right: auto; width: var(--rail-w); border-top: 0; border-right: 1px solid var(--border); padding: var(--s4) 0; }
+  .tabbar-inner { display: flex; flex-direction: column; gap: var(--s2); height: auto; max-width: none; padding: 0 var(--s2); }
+  .tab { height: 64px; border-radius: var(--r-m, 14px); font-size: 12px; }
+  .tab:hover { background: var(--soft); }
+  .tab[aria-current="page"] { background: var(--soft); }
+  main.content { padding-bottom: var(--s6, 48px); }
+  .toast { bottom: var(--s5); }
+  .sheet-bg { align-items: center; padding: var(--s5); }
+  .sheet { border-radius: var(--r-l); max-width: 640px; padding-bottom: var(--s5); }
+  .content > .container > .card.empty { max-width: var(--w-narrow); margin: var(--s5) auto 0; }
+}
+@media (min-width: 1200px) {
+  .shell { padding-left: var(--side-w); }
+  .container { max-width: var(--w-wide); }
+  .topbar-inner { grid-template-columns: var(--touch) 1fr var(--touch); }
+  .tabbar { width: var(--side-w); padding: var(--s5) var(--s3); }
+  .nav-brand { display: flex; align-items: center; gap: var(--s2); font-size: 18px; font-weight: 800; color: var(--primary); padding: 0 var(--s3) var(--s4); }
+  .tab { flex-direction: row; justify-content: flex-start; gap: var(--s3); height: 48px; padding: 0 var(--s3); font-size: 14px; }
+  /* 화면 본문은 2단: 카드가 왼쪽→오른쪽 단으로 이어지고, 안내·주 버튼은 두 단을 가로지른다 */
+  .content > .container > .stack { display: block; columns: 2; column-gap: var(--s4); }
+  .content > .container > .stack > * { break-inside: avoid; margin: 0 0 var(--s4); }
+  .content > .container > .stack > :is(.notice, .btn-block, p.muted, .span-all) { column-span: all; }
+  .content > .container > .stack > .btn-block { max-width: var(--w-narrow); margin-left: auto; margin-right: auto; display: flex; }
+  /* 홈: 왼쪽(팩 요약·이번 작업) / 오른쪽(작업 순서·최근 팩) */
+  .content > .container > .stack.home-grid { display: grid; columns: auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-areas: "hero seg" "draft list"; gap: var(--s4); align-items: start; }
+  .home-grid > * { margin: 0 !important; }
+  .home-grid > .hero { grid-area: hero; }
+  .home-grid > .home-draft { grid-area: draft; }
+  .home-grid > .seg { grid-area: seg; align-self: end; }
+  .home-grid > .home-list { grid-area: list; }
+}

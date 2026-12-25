@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "check:layout": "node scripts/check-layout.mjs"
   },
   "author": "",
   "license": "ISC",
@@ -15,5 +16,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
 }
